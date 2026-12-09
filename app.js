@@ -47,12 +47,19 @@ const GAMES = {
   ],
   8: [
     { id: "swsh", name: "Sword / Shield", short: "SwSh", dex: "avail:swsh", sprite: "swsh" },
+    // DLC Pokédexes (dlc: true). Their National HOME sections come after all the others, so adding them
+    // didn't move any existing sheet rows.
+    { id: "ioa", name: "Isle of Armor Dex", short: "Isle of Armor", dex: "1-3,7-9,25-28,39-40,54-55,60-65,72-73,79-82,90-91,98-99,102-105,108,111-121,123,127-130,132,137,170-172,174,183-184,186,194-195,199,206,212,214,223-224,226-227,230,233,241-242,278-282,293-295,298,318-321,324,339-342,403-405,415-416,425-428,440,451-454,458,462-465,474-475,506-508,524-528,543-545,548-549,551-553,557-560,570-571,587-593,616-617,619-621,624-630,636-637,661-663,686-687,690-693,702,704-707,744-748,753-754,757-758,764-770,782-784,819-820,824-826,833-834,840-847,852-853,871,877,891-893", sprite: "swsh", dlc: true },
+    { id: "ct", name: "Crown Tundra Dex", short: "Crown Tundra", dex: "29-36,41-42,77-78,122,124-126,129-131,133-136,138-149,169,173,196-197,213,215,220-221,225,238-240,246-248,263-264,302-306,333-334,339-340,343-350,359,361-365,369,371-379,436-437,439,442-448,459-461,466-467,470-471,473,478,531-534,546-547,550,554-555,564-567,574-579,582-584,588-589,595-598,607-609,613-617,621-623,631-635,638-640,696-700,703,708-709,712-715,751-752,778,781,819-823,829-832,835-839,850-851,854-862,866,871-879,885-887,894-898", sprite: "swsh", dlc: true },
     { id: "bdsp", name: "Brilliant Diamond / Shining Pearl", short: "BDSP", dex: "1-493", sprite: "bdsp" },
     { id: "pla",  name: "Legends: Arceus", short: "Arceus", dex: "avail:pla", sprite: "pla" },
   ],
   9: [
     { id: "sv", name: "Scarlet / Violet", short: "SV", dex: "avail:sv", sprite: "sv" },
+    { id: "kitakami", name: "Kitakami Dex (The Teal Mask)", short: "Kitakami", dex: "23-28,35-38,56-62,69-71,74-76,92-94,109-110,129-130,143,161-164,167-168,172-173,185-186,190,193-195,206-207,214-215,218-221,228-229,234,261-262,270-275,280-284,299,313-314,325-326,339-342,349-350,355-356,358,361-362,396-398,401-405,417,424,433,436-438,443-448,461,469,472-473,475-478,532-534,540-542,548-550,580-581,602-604,607-609,619-620,624-625,629-630,703-706,708-709,714-715,736-738,741-745,749-750,753-754,757-758,778,782-784,819-820,833-834,840-842,845-847,856-861,876-877,901-902,924-925,948-949,962,968-970,979,982-983,1011-1017", sprite: "sv", dlc: true },
+    { id: "blueberry", name: "Blueberry Dex (The Indigo Disk)", short: "Blueberry", dex: "1-9,27-28,37-38,43-45,48-51,72-76,79-82,84-89,102-103,106-107,111-113,116-117,123,125-126,128,131,137,152-160,170-171,182,199,203,209-212,227,230,233,235-237,239-240,242,252-260,287-289,311-312,322-324,328-330,333-336,370,374-376,387-395,408-411,440,456-457,459-460,462,464,466-467,474,479,495-503,522-523,529-530,546-547,551-553,559-560,572-579,585-586,594-596,602-604,610-614,622-623,627-630,650-658,661-663,667-668,677-678,686-687,722-733,739-741,751-752,764,774,779,810-818,854-855,868-869,884,900,904,953-954,981,1009-1010,1018-1025", sprite: "sv", dlc: true },
     { id: "za", name: "Legends: Z-A", short: "Z-A", dex: "avail:za", sprite: "za" },
+    { id: "megadim", name: "Hyperspace Dex (Mega Dimension)", short: "Mega Dimension", dex: "39-42,52-53,56-57,83,104-105,122,137,169,174,211,233,252-260,316-317,325-326,335-336,349-350,352,358,380-384,396-398,433,439,474,479,485,491,509-510,517-518,538-539,562-563,590-591,615,622-623,638-640,647-649,720-721,739-740,767-770,778,801-802,807-809,821-823,827-828,848-849,852-853,863,865-867,876-877,900,904,926-927,931-937,942-945,951-952,957-959,967,969-973,977-979,996-1000", sprite: "za", dlc: true },
   ],
 };
 
@@ -241,10 +248,12 @@ TRACKERS.push({ key: "homeall", g: HOME_ALL_G, composite: true, living: false })
 TRACKERS.push({ key: "L:home", g: HOME_G, living: true });
 const REGIONAL_FORM = /\b(Alolan|Galarian|Hisuian|Paldean)\b/;   // regional forms (National Gen 7+ game tabs)
 // National HOME's sections, numbered from 1: the Gen 1–6 tabs, then every Gen 7–9 game tracker.
-const SECTIONS = TRACKERS.filter((t) => !t.living && !t.g.home && !t.g.homeAll).map((t, i) => ({
+const SECTIONS = TRACKERS.filter((t) => !t.living && !t.g.home && !t.g.homeAll)
+  .sort((a, b) => !!a.game?.dlc - !!b.game?.dlc)   // DLC dexes last (stable sort keeps the rest in order)
+  .map((t, i) => ({
   n: i + 1, key: t.key,
   label: t.game ? `Gen ${t.g.gen} · ${t.game.short}` : `Gen ${t.g.gen} Dex`,
-  ids: t.game ? withForms(t, t.ids, t.g.gen >= 7 ? "regional" : "off") : Array.from({ length: t.g.end }, (_, k) => k + 1),
+  ids: t.game ? withForms(t, t.ids, t.g.gen >= 7 && !t.game.dlc ? "regional" : "off") : Array.from({ length: t.g.end }, (_, k) => k + 1),
 }));
 const SECTION_KEYS = Object.fromEntries(SECTIONS.map((x) => [x.n, x.key]));
 const SHOWN = () => TRACKERS.filter((t) => t.living === (dexMode === "living"));   // this side's dexes
@@ -271,7 +280,7 @@ const isFiltered = (t) => !t.game && !t.composite && !!gameOnly[t.key] && setFor
 const FORMS_KEY = "dexBoxTracker.forms";
 let formSettings = readStore(FORMS_KEY, { on: true, gens: {} });
 // National Dex Gen 7+ game tabs: just the regional forms that game has (Alolan Raichu next to Raichu...).
-const formModeFor = (t) => (!t.living ? (t.game && t.g.gen >= 7 ? "regional" : "off") : formSettings.gens[t.g.gen] || "all");
+const formModeFor = (t) => (!t.living ? (t.game && t.g.gen >= 7 && !t.game.dlc ? "regional" : "off") : formSettings.gens[t.g.gen] || "all");
 
 // Add the forms that belong after each Pokémon.
 function withForms(t, ids, mode = formModeFor(t)) {
@@ -1040,7 +1049,7 @@ function loadLocations() {
   return (locationsLoading ||= new Promise((ok, fail) => {
     const s = document.createElement("script");
     // "?v=": bump when locations.js changes format (browsers cache it).
-    s.src = "locations.js?v=3"; s.onload = ok; s.onerror = () => { locationsLoading = null; fail(); };
+    s.src = "locations.js?v=5"; s.onload = ok; s.onerror = () => { locationsLoading = null; fail(); };
     document.head.appendChild(s);
   }));
 }
@@ -1072,7 +1081,10 @@ $("details").addEventListener("change", (e) => {
   const id = +e.target.dataset.id, wrap = $("detLocsWrap");
   if (wrap) wrap.innerHTML = locationsHtml(id);
 });
-const NO_LOC_DATA = { bdsp: "Brilliant Diamond/Shining Pearl", pla: "Legends: Arceus", sv: "Scarlet/Violet", za: "Legends: Z-A" };
+const NO_LOC_DATA = { bdsp: "Brilliant Diamond/Shining Pearl", pla: "Legends: Arceus", sv: "Scarlet/Violet", za: "Legends: Z-A",
+  kitakami: "The Teal Mask", blueberry: "The Indigo Disk", megadim: "Mega Dimension" };
+// Which location-data games each game tab uses: Sword/Shield's tab covers its DLC areas too.
+const locGameMatch = (tabGame, dataGame) => dataGame === tabGame || (tabGame === "swsh" && (dataGame === "ioa" || dataGame === "ct"));
 // National side: only the games of the tab you're on (Gen 1 tab → Red/Blue/Yellow; a game tab → that game).
 // Living Dex side: every game.
 function locationsHtml(id) {
@@ -1085,7 +1097,7 @@ function locationsHtml(id) {
   const fits = ([g]) => {
     const [gen, , gameId] = LOCATIONS.games[g];
     if (t.living) return true;
-    return t.game ? gameId === t.game.id : gen === t.g.gen;
+    return t.game ? locGameMatch(t.game.id, gameId) : gen === t.g.gen;
   };
   const shown = entries.filter(fits);
   if (!shown.length) {
@@ -1099,8 +1111,8 @@ function locationsHtml(id) {
   // "Under-leveled": spots where this evolved Pokémon is found below the level it normally evolves at
   // (Pidgeotto at Lv 15 when Pidgey evolves at 18), so you get it early.
   const evoLv = evolveLevel(id), underOn = readStore(UNDER_KEY, false);
-  const lowest = (text) => Math.min(...[...text.matchAll(/Lv (\d+)/g)].map((m) => +m[1]));
-  const isUnder = (l) => evoLv > 0 && lowest(l[0]) < evoLv;
+  // A location: [place, [[method, rate %, lowest Lv, highest Lv], ...], version indexes, best rate, "Red only" or ""]
+  const isUnder = (l) => evoLv > 0 && Math.min(...l[1].map((m) => m[2])) < evoLv;
   const anyUnder = shown.some(([, lines]) => lines.some(isUnder));
   const multi = shown.some(([, lines]) => lines.length > 1);
   const box = (key, on, label) => `<label class="toggle"><input type="checkbox" id="${key}" data-id="${id}"${on ? " checked" : ""}><span>${label}</span></label>`;
@@ -1109,13 +1121,15 @@ function locationsHtml(id) {
   const visible = shown.map(([g, lines]) => [g, underOn && anyUnder ? lines.filter(isUnder) : lines]).filter(([, l]) => l.length);
   return `${toggles}<div class="det-locs">${visible.map(([g, all]) => {
     const [gen, label] = LOCATIONS.games[g];
-    const top = Math.max(...all.map((l) => l[2] || 0));
-    const isBest = (l) => top > 0 && l[2] === top;
+    const top = Math.max(...all.map((l) => l[3] || 0));
+    const isBest = (l) => top > 0 && l[3] === top;
     const lines = bestOn && top > 0 ? all.filter(isBest) : all;
     return `<details${shown.length <= 3 ? " open" : ""}><summary>${t.living ? `<small>Gen ${gen}</small> ` : ""}${esc(label)}
       <span>${lines.length}${lines.length < all.length ? ` of ${all.length}` : ""}</span></summary><ul>${lines.map((l) =>
-      `<li style="${versionBar(l[1])}"${isBest(l) && all.length > 1 ? ' class="best"' : ""}>${esc(l[0])}${
-        isUnder(l) ? ` <b class="under-tag">↓ under Lv ${evoLv}</b>` : ""}</li>`).join("")}</ul></details>`;
+      `<li style="${versionBar(l[2])}"><div class="loc-head"><b>${esc(l[0])}</b>${
+        l[4] ? `<span class="loc-only">${esc(l[4])}</span>` : ""}${isBest(l) && all.length > 1 ? `<span class="best-tag">★ best odds</span>` : ""}${
+        isUnder(l) ? `<span class="under-tag">↓ under Lv ${evoLv}</span>` : ""}</div><ul class="loc-ways">${l[1].map(([how, pct, lo, hi]) =>
+        `<li><span>${esc(how)}</span>${pct ? `<span class="loc-rate">${pct}%</span>` : ""}<span class="loc-lv">Lv ${lo}${hi !== lo ? `–${hi}` : ""}</span></li>`).join("")}</ul></li>`).join("")}</ul></details>`;
   }).join("")}</div>`;
 }
 $("detailsClose").addEventListener("click", () => ($("details").hidden = true));
@@ -1150,7 +1164,7 @@ missingEl.addEventListener("change", () => {
 const CATCH_KEY = "dexBoxTracker.catchOnly";
 const catchEl = $("catchOnly");
 const catchTabs = () => { const v = readStore(CATCH_KEY, {}); return v && typeof v === "object" ? v : {}; };
-const catchGamesOf = (t) => (t.living || t.composite ? null : t.game ? (NO_LOC_DATA[t.game.id] ? null : (g) => CATCHABLE.games[g][2] === t.game.id)
+const catchGamesOf = (t) => (t.living || t.composite ? null : t.game ? (NO_LOC_DATA[t.game.id] ? null : (g) => locGameMatch(t.game.id, CATCHABLE.games[g][2]))
   : (g) => CATCHABLE.games[g][0] === t.g.gen && !CATCHABLE.games[g][2]);
 const catchAvailable = (t) => !t.living && (t.composite || !!catchGamesOf(t));
 function isCatchable(id) {
