@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#d63c3c">
   <title>Dex Box Tracker</title>
-  <link rel="stylesheet" href="style.css?v=20261209000100">
+  <link rel="stylesheet" href="style.css?v=20261209000433">
 </head>
 <body>
   <header class="top">
@@ -112,11 +112,18 @@
     </section>
 
     <section id="layoutPanel" class="menu-panel" hidden>
-      <label class="toggle color-toggle">
-        <input type="checkbox" id="layoutGrid">
-        <span>Show 4 boxes side by side (then the next row)</span>
+      <label class="field layout-field">Boxes per row
+        <select id="layoutPerRow">
+          <option value="1">1 (one box under another)</option>
+          <option value="2">2</option>
+          <option value="3">3</option>
+          <option value="4">4</option>
+          <option value="5">5</option>
+          <option value="6">6</option>
+          <option value="8">8</option>
+        </select>
       </label>
-      <p>Best on a computer or tablet. Off = one box under another.</p>
+      <p>More than 1 is best on a computer or tablet; the boxes fill the row, then continue on the next one.</p>
       <label class="toggle color-toggle">
         <input type="checkbox" id="layoutSync">
         <span>Sync this setting with my other devices</span>
@@ -158,13 +165,13 @@
     </div>
   </div>
 
-  <script src="capacitor.js?v=20261209000100"></script>
-  <script src="pokemon.js?v=20261209000100"></script>
-  <script src="sprite-availability.js?v=20261209000100"></script>
-  <script src="forms.js?v=20261209000100"></script>
-  <script src="living.js?v=20261209000100"></script>
-  <script src="offline.js?v=20261209000100"></script>
-  <script src="details.js?v=20261209000100"></script>
-  <script src="app.js?v=20261209000100"></script>
+  <script src="capacitor.js?v=20261209000433"></script>
+  <script src="pokemon.js?v=20261209000433"></script>
+  <script src="sprite-availability.js?v=20261209000433"></script>
+  <script src="forms.js?v=20261209000433"></script>
+  <script src="living.js?v=20261209000433"></script>
+  <script src="offline.js?v=20261209000433"></script>
+  <script src="details.js?v=20261209000433"></script>
+  <script src="app.js?v=20261209000433"></script>
 </body>
 </html>

@@ -1421,12 +1421,14 @@ async function pullSettings() {
 
 // ---------- box layout: one box under another, or 4 side by side ----------
 function applyLayout() {
-  const grid = readStore(LAYOUT_KEY, { grid: false }).grid === true;
-  document.body.classList.toggle("boxes-grid", grid);
-  $("layoutGrid").checked = grid;
+  const saved = readStore(LAYOUT_KEY, {});
+  const perRow = saved.perRow || (saved.grid ? 4 : 1);   // older saves: { grid: true } meant 4
+  document.body.classList.toggle("boxes-grid", perRow > 1);
+  document.body.style.setProperty("--per-row", perRow);
+  $("layoutPerRow").value = String(perRow);
   $("layoutSync").checked = readStore(LAYOUT_SYNC_KEY, false) === true;
 }
-$("layoutGrid").addEventListener("change", (e) => { writeStore(LAYOUT_KEY, { grid: e.target.checked }); applyLayout(); });
+$("layoutPerRow").addEventListener("change", (e) => { writeStore(LAYOUT_KEY, { perRow: +e.target.value }); applyLayout(); });
 $("layoutSync").addEventListener("change", (e) => {
   writeStore(LAYOUT_SYNC_KEY, e.target.checked);
   if (e.target.checked) {
