@@ -1043,6 +1043,16 @@ function loadLocations() {
     document.head.appendChild(s);
   }));
 }
+// A location's colored bar: the color of each version it's in, split evenly (half and half, thirds...).
+function versionBar(vs) {
+  const cols = vs.map((i) => LOCATIONS.versions[i][1]);
+  if (!cols.length) return "";
+  const stops = (dir, alpha) => `linear-gradient(${dir}, ${cols.map((c, k) => {
+    const col = alpha ? `color-mix(in srgb, ${c} ${alpha}%, transparent)` : c;
+    return `${col} ${(k * 100) / cols.length}% ${((k + 1) * 100) / cols.length}%`;
+  }).join(", ")})`;
+  return `--bar:${stops("to bottom", 0)};--tint:${stops("90deg", 22)}`;
+}
 const NO_LOC_DATA = { bdsp: "Brilliant Diamond/Shining Pearl", pla: "Legends: Arceus", sv: "Scarlet/Violet", za: "Legends: Z-A" };
 // National side: only the games of the tab you're on (Gen 1 tab → Red/Blue/Yellow; a game tab → that game).
 // Living Dex side: every game.
@@ -1067,7 +1077,7 @@ function locationsHtml(id) {
   return `<div class="det-locs">${shown.map(([g, lines]) => {
     const [gen, label] = LOCATIONS.games[g];
     return `<details${shown.length <= 3 ? " open" : ""}><summary>${t.living ? `<small>Gen ${gen}</small> ` : ""}${esc(label)}
-      <span>${lines.length}</span></summary><ul>${lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul></details>`;
+      <span>${lines.length}</span></summary><ul>${lines.map(([text, vs]) => `<li style="${versionBar(vs)}">${esc(text)}</li>`).join("")}</ul></details>`;
   }).join("")}</div>`;
 }
 $("detailsClose").addEventListener("click", () => ($("details").hidden = true));

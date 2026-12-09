@@ -384,8 +384,11 @@ dialog .link-btn { background: none !important; border: 0 !important; color: var
 .det-locs summary { cursor: pointer; padding: 8px 10px; font-weight: 600; font-size: .88rem; display: flex; gap: 6px; align-items: center; }
 .det-locs summary small { color: var(--muted); font-weight: 500; }
 .det-locs summary span { margin-left: auto; color: var(--muted); font-weight: 500; font-size: .78rem; }
-.det-locs ul { margin: 0; padding: 0 10px 8px 26px; }
-.det-locs li { font-size: .8rem; margin: 3px 0; }
+.det-locs ul { margin: 0; padding: 0 8px 8px; list-style: none; }
+.det-locs li { font-size: .8rem; margin: 4px 0; padding: 5px 8px 5px 13px; border-radius: 7px; position: relative;
+  background: var(--tint, transparent); }
+.det-locs li::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; border-radius: 7px 0 0 7px;
+  background: var(--bar, var(--line)); }
 
 /* Catchable only (National side): hide Pokémon that can't be caught in this tab's games. */
 .catch-only .slot.uncatch { visibility: hidden; }
