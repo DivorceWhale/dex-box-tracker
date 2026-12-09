@@ -896,6 +896,7 @@ boxesEl.addEventListener("click", (e) => {
     Undo.remember([id], `${done.has(id) ? "Unmarked" : "Caught"} ${nameOf(id)}`);
     done.has(id) ? done.delete(id) : done.add(id);
     slot.classList.toggle("done", done.has(id));
+    slot.classList.add("keep");   // with "Missing only" on, stays visible until Missing only is switched off and on again
     if (navigator.vibrate) navigator.vibrate(10);
     afterChange(boxEl);
     SheetSync.queue(cur, [id]);
@@ -908,6 +909,7 @@ boxesEl.addEventListener("click", (e) => {
     for (const s of slots) {
       allDone ? done.delete(+s.dataset.id) : done.add(+s.dataset.id);
       s.classList.toggle("done", !allDone);
+      s.classList.add("keep");
     }
     afterChange(boxEl);
     SheetSync.queue(cur, slots.map((s) => +s.dataset.id));
@@ -933,7 +935,7 @@ const Undo = {
     for (const [id, was] of l.before) {
       was ? done.add(id) : done.delete(id);
       const s = boxesEl.querySelector(`.slot[data-id="${id}"]`);
-      if (s) { s.classList.toggle("done", was); boxes.add(s.closest(".box")); }
+      if (s) { s.classList.toggle("done", was); s.classList.add("keep"); boxes.add(s.closest(".box")); }
     }
     boxes.forEach((b) => afterChange(b));
     SheetSync.queue(cur, l.before.map(([id]) => id));
@@ -1013,7 +1015,7 @@ document.body.classList.toggle("missing-only", missingEl.checked);
 missingEl.addEventListener("change", () => {
   document.body.classList.toggle("missing-only", missingEl.checked);
   writeStore(MISSING_KEY, missingEl.checked);
-  boxesEl.querySelectorAll(".box.keep").forEach((b) => b.classList.remove("keep"));
+  boxesEl.querySelectorAll(".box.keep, .slot.keep").forEach((b) => b.classList.remove("keep"));
 });
 
 // ---------- backup menu ----------

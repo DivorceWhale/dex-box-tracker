@@ -176,7 +176,7 @@ body.boxes-grid #boxes::after { grid-column: 1 / -1; }
   padding: 1px 4px; border-radius: 4px; z-index: 1;
 }
 .slot.empty { cursor: default; background: transparent; border: 2px dashed var(--line); }
-.missing-only .slot.done { visibility: hidden; }
+.missing-only .slot.done:not(.keep) { visibility: hidden; }   /* "keep" = caught since Missing only was last switched on */
 /* Missing only: skip boxes with nothing left to catch ("keep" = just finished by a tap, or jumped to). */
 .missing-only .box.full:not(.keep) { display: none; }
 .missing-only #boxes:not(:has(.box:not(.full), .box.keep))::after {
