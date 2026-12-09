@@ -102,7 +102,7 @@ function writeStore(key, value) {
 }
 // Settings that follow you between the phone app and the website (saved through the sheet script).
 const BASE_SYNCED_SETTINGS = ["dexBoxTracker.sprites", "dexBoxTracker.gameOnly", "dexBoxTracker.game",
-  "dexBoxTracker.forms", "dexBoxTracker.colors", "dexBoxTracker.missingOnly", "dexBoxTracker.catchOnly", "dexBoxTracker.bestOdds"];
+  "dexBoxTracker.forms", "dexBoxTracker.colors", "dexBoxTracker.missingOnly", "dexBoxTracker.catchOnly", "dexBoxTracker.bestOdds", "dexBoxTracker.underLevel"];
 // Box layout (4 side by side) only syncs if you turn that on (on each device that should follow it).
 const LAYOUT_KEY = "dexBoxTracker.layout", LAYOUT_SYNC_KEY = "dexBoxTracker.layoutSync";
 const syncedSettings = () => {
@@ -1054,10 +1054,21 @@ function versionBar(vs) {
   }).join(", ")})`;
   return `--bar:${stops("to bottom", 0)};--tint:${stops("90deg", 22)}`;
 }
-const BEST_ODDS_KEY = "dexBoxTracker.bestOdds";
+const BEST_ODDS_KEY = "dexBoxTracker.bestOdds", UNDER_KEY = "dexBoxTracker.underLevel";
+// The level this Pokémon evolves at from its previous stage (0 if it doesn't evolve by level).
+// Regional forms use their region's method ("[Alola]"), others the untagged ones.
+function evolveLevel(id) {
+  const info = DETAILS.sp[speciesOf(id)];
+  if (!info || !info.f) return 0;
+  const region = { Alolan: "Alola", Galarian: "Galar", Hisuian: "Hisui", Paldean: "Paldea" }[nameOf(id).split(" ")[0]];
+  const tagged = info.e.filter((c) => region && c.includes(`[${region}]`));
+  const conds = tagged.length ? tagged : info.e.filter((c) => !/\[(Alola|Galar|Hisui|Paldea)\]/.test(c));
+  const lvls = conds.map((c) => c.match(/^Level (\d+)/)).filter(Boolean).map((m) => +m[1]);
+  return lvls.length ? Math.min(...lvls) : 0;
+}
 $("details").addEventListener("change", (e) => {
-  if (e.target.id !== "bestOdds") return;
-  writeStore(BEST_ODDS_KEY, e.target.checked);
+  if (e.target.id !== "bestOdds" && e.target.id !== "underLevel") return;
+  writeStore(e.target.id === "bestOdds" ? BEST_ODDS_KEY : UNDER_KEY, e.target.checked);
   const id = +e.target.dataset.id, wrap = $("detLocsWrap");
   if (wrap) wrap.innerHTML = locationsHtml(id);
 });
@@ -1085,17 +1096,26 @@ function locationsHtml(id) {
   // "Best odds": in each game, the spot(s) with the highest encounter rate (★). Only offered when some
   // game has more than one spot. Gifts and one-time encounters have no rate, so they never count as best.
   const bestOn = readStore(BEST_ODDS_KEY, false);
+  // "Under-leveled": spots where this evolved Pokémon is found below the level it normally evolves at
+  // (Pidgeotto at Lv 15 when Pidgey evolves at 18), so you get it early.
+  const evoLv = evolveLevel(id), underOn = readStore(UNDER_KEY, false);
+  const lowest = (text) => Math.min(...[...text.matchAll(/Lv (\d+)/g)].map((m) => +m[1]));
+  const isUnder = (l) => evoLv > 0 && lowest(l[0]) < evoLv;
+  const anyUnder = shown.some(([, lines]) => lines.some(isUnder));
   const multi = shown.some(([, lines]) => lines.length > 1);
-  const toggle = multi ? `<label class="toggle det-best"><input type="checkbox" id="bestOdds" data-id="${id}"${bestOn ? " checked" : ""}>
-    <span>Best odds only</span></label>` : "";
-  return `${toggle}<div class="det-locs">${shown.map(([g, all]) => {
+  const box = (key, on, label) => `<label class="toggle"><input type="checkbox" id="${key}" data-id="${id}"${on ? " checked" : ""}><span>${label}</span></label>`;
+  const toggles = multi || anyUnder ? `<div class="det-best">${multi ? box("bestOdds", bestOn, "Best odds only") : ""}${
+    anyUnder ? box("underLevel", underOn, `Under-leveled only <small>(evolves at Lv ${evoLv})</small>`) : ""}</div>` : "";
+  const visible = shown.map(([g, lines]) => [g, underOn && anyUnder ? lines.filter(isUnder) : lines]).filter(([, l]) => l.length);
+  return `${toggles}<div class="det-locs">${visible.map(([g, all]) => {
     const [gen, label] = LOCATIONS.games[g];
     const top = Math.max(...all.map((l) => l[2] || 0));
     const isBest = (l) => top > 0 && l[2] === top;
     const lines = bestOn && top > 0 ? all.filter(isBest) : all;
     return `<details${shown.length <= 3 ? " open" : ""}><summary>${t.living ? `<small>Gen ${gen}</small> ` : ""}${esc(label)}
       <span>${lines.length}${lines.length < all.length ? ` of ${all.length}` : ""}</span></summary><ul>${lines.map((l) =>
-      `<li style="${versionBar(l[1])}"${isBest(l) && all.length > 1 ? ' class="best"' : ""}>${esc(l[0])}</li>`).join("")}</ul></details>`;
+      `<li style="${versionBar(l[1])}"${isBest(l) && all.length > 1 ? ' class="best"' : ""}>${esc(l[0])}${
+        isUnder(l) ? ` <b class="under-tag">↓ under Lv ${evoLv}</b>` : ""}</li>`).join("")}</ul></details>`;
   }).join("")}</div>`;
 }
 $("detailsClose").addEventListener("click", () => ($("details").hidden = true));
