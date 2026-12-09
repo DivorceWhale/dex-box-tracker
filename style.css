@@ -380,3 +380,10 @@ dialog .off-row button { padding: 5px 10px; font-size: .78rem; flex: 0 0 auto; }
 .sync-status { font-size: .8rem; color: var(--muted); }
 .sync-status.error { color: #d63c3c; }
 dialog .link-btn { background: none !important; border: 0 !important; color: var(--muted) !important; text-decoration: underline; padding: 4px 0 !important; font-size: .78rem; }
+/* Catch locations in the details panel */
+.det-locs details { border: 1px solid var(--line); border-radius: 10px; margin: 6px 0; }
+.det-locs summary { cursor: pointer; padding: 8px 10px; font-weight: 600; font-size: .88rem; display: flex; gap: 6px; align-items: center; }
+.det-locs summary small { color: var(--muted); font-weight: 500; }
+.det-locs summary span { margin-left: auto; color: var(--muted); font-weight: 500; font-size: .78rem; }
+.det-locs ul { margin: 0; padding: 0 10px 8px 26px; }
+.det-locs li { font-size: .8rem; margin: 3px 0; }

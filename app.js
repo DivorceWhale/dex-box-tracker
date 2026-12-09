@@ -149,8 +149,8 @@ const game = (folder, ext = "png") => (id) => `${SPRITE_BASE}versions/${folder}/
 // (e.g. Growlithe on the National Dex tab) shows the Hisuian sprite.
 const PLA_HISUI = { 58: 10229, 59: 10230, 100: 10231, 101: 10232, 157: 10233, 211: 10234, 503: 10236,
   549: 10237, 550: 10247, 570: 10238, 571: 10239, 628: 10240, 705: 10241, 706: 10242, 713: 10243, 724: 10244 };
-const SHEET_HAS_PLA_HISUI = false;   // set true once the National sheet has rows for them
-const SHEET_HAS_REGIONAL = false;    // same, for regional-form slots on the Gen 7+ game tabs
+const SHEET_HAS_PLA_HISUI = true;    // the National sheet has rows for them (added Dec 2026)
+const SHEET_HAS_REGIONAL = true;     // same, for regional-form slots on the Gen 7+ game tabs
 const plaSprite = (id) => {
   const file = fileOf(id), hisui = /^\d+$/.test(file) && PLA_HISUI[+file];
   return `${SPRITE_BASE}versions/generation-viii/legends-arceus/${hisui || file}.webp`;
@@ -1016,6 +1016,7 @@ function showDetails(id) {
   if (info.d) {
     html += `<h4>Regional Dex</h4><div class="det-dex">${info.d.map(([n, num]) => `<span>${esc(n)} <b>#${pad(num)}</b></span>`).join("")}</div>`;
   }
+  html += `<h4>Where to catch</h4><div id="detLocs" class="det-none">Loading…</div>`;
   const slug = base.toLowerCase().replace("♀", "-f").replace("♂", "-m").normalize("NFD").replace(/[̀-ͯ]/g, "")
     .replace(/[.':]/g, "").replace(/\s+/g, "-");
   html += `<div class="det-links">
@@ -1023,6 +1024,47 @@ function showDetails(id) {
     <a href="https://pokemondb.net/pokedex/${slug}" target="_blank" rel="noopener">Pokémon Database</a></div>`;
   $("detailsBody").innerHTML = html;
   $("details").hidden = false;
+  loadLocations().then(() => { const el = $("detLocs"); if (el) el.outerHTML = locationsHtml(id); })
+    .catch(() => { const el = $("detLocs"); if (el) el.textContent = "Couldn't load catch locations."; });
+}
+
+// ---------- catch locations ----------
+// locations.js is big (~1 MB), so it's only loaded the first time details are opened.
+let locationsLoading = null;
+function loadLocations() {
+  if (typeof LOCATIONS !== "undefined") return Promise.resolve();
+  return (locationsLoading ||= new Promise((ok, fail) => {
+    const s = document.createElement("script");
+    s.src = "locations.js"; s.onload = ok; s.onerror = () => { locationsLoading = null; fail(); };
+    document.head.appendChild(s);
+  }));
+}
+const NO_LOC_DATA = { bdsp: "Brilliant Diamond/Shining Pearl", pla: "Legends: Arceus", sv: "Scarlet/Violet", za: "Legends: Z-A" };
+// National side: only the games of the tab you're on (Gen 1 tab → Red/Blue/Yellow; a game tab → that game).
+// Living Dex side: every game.
+function locationsHtml(id) {
+  let t = cur;
+  if (t.composite) t = trackerByKey(SECTION_KEYS[secOf(id)]) || t;   // HOME: the slot's own section
+  const sp = speciesOf(id), file = String(fileOf(id)).replace(/^female\//, "");
+  const regional = REGIONAL_FORM.test(nameOf(id));
+  // Cosmetic forms (Unown letters...) are caught as the regular Pokémon; regional forms have their own.
+  const entries = LOCATIONS.at[/^\d+$/.test(file) ? file : sp] || (!regional && LOCATIONS.at[sp]) || [];
+  const fits = ([g]) => {
+    const [gen, , gameId] = LOCATIONS.games[g];
+    if (t.living) return true;
+    return t.game ? gameId === t.game.id : gen === t.g.gen;
+  };
+  const shown = entries.filter(fits);
+  if (!shown.length) {
+    const missing = !t.living && t.game && NO_LOC_DATA[t.game.id];
+    return `<p class="det-none">${missing ? `No catch-location data for ${NO_LOC_DATA[t.game.id]} yet (use the links below).`
+      : t.living ? "No wild or gift encounters listed." : `Not catchable in the wild in Gen ${t.g.gen} games (trade, evolve or breed).`}</p>`;
+  }
+  return `<div class="det-locs">${shown.map(([g, lines]) => {
+    const [gen, label] = LOCATIONS.games[g];
+    return `<details${shown.length <= 3 ? " open" : ""}><summary>${t.living ? `<small>Gen ${gen}</small> ` : ""}${esc(label)}
+      <span>${lines.length}</span></summary><ul>${lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul></details>`;
+  }).join("")}</div>`;
 }
 $("detailsClose").addEventListener("click", () => ($("details").hidden = true));
 $("details").addEventListener("click", (e) => {
@@ -1238,7 +1280,7 @@ function nationalRows() {
       if (sec.key === "8:pla" && PLA_HISUI[id] && !SHEET_HAS_PLA_HISUI) continue;
       // Regional-form slots (Alolan Raichu...) were added after the sheet was built: no rows for them yet.
       if (isForm(id) && !SHEET_HAS_REGIONAL) continue;
-      out.push({ row: row++, dex: id, id: sec.n * SEC + id });
+      out.push({ row: row++, dex: speciesOf(id), id: sec.n * SEC + id });
     }
   });
   return out;
