@@ -102,7 +102,7 @@ function writeStore(key, value) {
 }
 // Settings that follow you between the phone app and the website (saved through the sheet script).
 const BASE_SYNCED_SETTINGS = ["dexBoxTracker.sprites", "dexBoxTracker.gameOnly", "dexBoxTracker.game",
-  "dexBoxTracker.forms", "dexBoxTracker.colors", "dexBoxTracker.missingOnly"];
+  "dexBoxTracker.forms", "dexBoxTracker.colors", "dexBoxTracker.missingOnly", "dexBoxTracker.catchOnly"];
 // Box layout (4 side by side) only syncs if you turn that on (on each device that should follow it).
 const LAYOUT_KEY = "dexBoxTracker.layout", LAYOUT_SYNC_KEY = "dexBoxTracker.layoutSync";
 const syncedSettings = () => {
@@ -534,6 +534,7 @@ function renderGen() {
       <div class="grid">${slots}</div></section>`;
   });
   boxesEl.innerHTML = html;
+  if (typeof markCatchable === "function") markCatchable();
   renderBoxJump(boxes);
   renderCounts();
 }
@@ -556,6 +557,8 @@ function updateBox(boxEl) {
   const slots = [...boxEl.querySelectorAll(".slot[data-id]")];
   const got = slots.filter((s) => done.has(+s.dataset.id)).length, size = slots.length;
   boxEl.classList.toggle("full", got === size);
+  // Catchable only + Missing only: nothing left here that can be caught.
+  boxEl.classList.toggle("catch-full", slots.every((s) => s.classList.contains("uncatch") || done.has(+s.dataset.id)));
   boxEl.querySelector(".count").textContent = `${got}/${size}`;
   boxEl.querySelector(".box-all").textContent = got === size ? "Clear" : "All";
 }
@@ -855,6 +858,7 @@ function showTracker(t) {
   cur = t;
   done = progress[t.key];
   if (typeof applyMissing === "function") applyMissing();   // each tab has its own "Missing only"
+  if (typeof applyCatch === "function") applyCatch();
   applyColor();
   renderTabs();
   renderGameTabs();
@@ -1090,6 +1094,48 @@ missingEl.addEventListener("change", () => {
   writeStore(MISSING_KEY, tabs);
   document.body.classList.toggle("missing-only", missingEl.checked);
   boxesEl.querySelectorAll(".box.keep, .slot.keep").forEach((b) => b.classList.remove("keep"));
+});
+
+// "Catchable only" (National side, per tab like Missing only): hide Pokémon with no place to catch or
+// receive them in this tab's games (Gen 1 tab → Red/Blue/Yellow; a game tab → that game), i.e. ones you'd
+// have to trade for, breed or evolve. No data for BDSP, Legends: Arceus, Scarlet/Violet or Z-A, so not there.
+const CATCH_KEY = "dexBoxTracker.catchOnly";
+const catchEl = $("catchOnly");
+const catchTabs = () => { const v = readStore(CATCH_KEY, {}); return v && typeof v === "object" ? v : {}; };
+const catchGamesOf = (t) => (t.living || t.composite ? null : t.game ? (NO_LOC_DATA[t.game.id] ? null : (g) => CATCHABLE.games[g][2] === t.game.id)
+  : (g) => CATCHABLE.games[g][0] === t.g.gen && !CATCHABLE.games[g][2]);
+const catchAvailable = (t) => !t.living && (t.composite || !!catchGamesOf(t));
+function isCatchable(id) {
+  let t = cur;
+  if (t.composite) t = trackerByKey(SECTION_KEYS[secOf(id)]);
+  const fits = t && catchGamesOf(t);
+  if (!fits) return true;                       // no data for that game: don't hide anything
+  const sp = speciesOf(id), file = String(fileOf(id)).replace(/^female\//, "");
+  const games = CATCHABLE.at[/^\d+$/.test(file) ? file : sp] || (!REGIONAL_FORM.test(nameOf(id)) && CATCHABLE.at[sp]) || [];
+  return games.some(fits);
+}
+function markCatchable() {
+  const on = document.body.classList.contains("catch-only");
+  boxesEl.querySelectorAll(".box").forEach((box) => {
+    const slots = [...box.querySelectorAll(".slot[data-id]")];
+    for (const s of slots) s.classList.toggle("uncatch", on && !isCatchable(+s.dataset.id));
+    box.classList.toggle("nocatch", on && slots.every((s) => s.classList.contains("uncatch")));
+    updateBox(box);
+  });
+}
+function applyCatch() {
+  const ok = catchAvailable(cur);
+  $("catchOnlyWrap").hidden = !ok;
+  catchEl.checked = ok && !!catchTabs()[cur.key];
+  document.body.classList.toggle("catch-only", catchEl.checked);
+}
+applyCatch();
+catchEl.addEventListener("change", () => {
+  const tabs = catchTabs();
+  if (catchEl.checked) tabs[cur.key] = true; else delete tabs[cur.key];
+  writeStore(CATCH_KEY, tabs);
+  document.body.classList.toggle("catch-only", catchEl.checked);
+  markCatchable();
 });
 
 // ---------- backup menu ----------
