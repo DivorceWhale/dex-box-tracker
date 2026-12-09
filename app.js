@@ -150,6 +150,7 @@ const game = (folder, ext = "png") => (id) => `${SPRITE_BASE}versions/${folder}/
 const PLA_HISUI = { 58: 10229, 59: 10230, 100: 10231, 101: 10232, 157: 10233, 211: 10234, 503: 10236,
   549: 10237, 550: 10247, 570: 10238, 571: 10239, 628: 10240, 705: 10241, 706: 10242, 713: 10243, 724: 10244 };
 const SHEET_HAS_PLA_HISUI = false;   // set true once the National sheet has rows for them
+const SHEET_HAS_REGIONAL = false;    // same, for regional-form slots on the Gen 7+ game tabs
 const plaSprite = (id) => {
   const file = fileOf(id), hisui = /^\d+$/.test(file) && PLA_HISUI[+file];
   return `${SPRITE_BASE}versions/generation-viii/legends-arceus/${hisui || file}.webp`;
@@ -238,11 +239,12 @@ for (const living of [false, true]) {
 }
 TRACKERS.push({ key: "homeall", g: HOME_ALL_G, composite: true, living: false });
 TRACKERS.push({ key: "L:home", g: HOME_G, living: true });
+const REGIONAL_FORM = /\b(Alolan|Galarian|Hisuian|Paldean)\b/;   // regional forms (National Gen 7+ game tabs)
 // National HOME's sections, numbered from 1: the Gen 1–6 tabs, then every Gen 7–9 game tracker.
 const SECTIONS = TRACKERS.filter((t) => !t.living && !t.g.home && !t.g.homeAll).map((t, i) => ({
   n: i + 1, key: t.key,
   label: t.game ? `Gen ${t.g.gen} · ${t.game.short}` : `Gen ${t.g.gen} Dex`,
-  ids: t.game ? t.ids : Array.from({ length: t.g.end }, (_, k) => k + 1),
+  ids: t.game ? withForms(t, t.ids, t.g.gen >= 7 ? "regional" : "off") : Array.from({ length: t.g.end }, (_, k) => k + 1),
 }));
 const SECTION_KEYS = Object.fromEntries(SECTIONS.map((x) => [x.n, x.key]));
 const SHOWN = () => TRACKERS.filter((t) => t.living === (dexMode === "living"));   // this side's dexes
@@ -268,17 +270,23 @@ const isFiltered = (t) => !t.game && !t.composite && !!gameOnly[t.key] && setFor
 // "every" (all of its Pokémon's forms, later ones too) or "off". An older saved "new" counts as "all".
 const FORMS_KEY = "dexBoxTracker.forms";
 let formSettings = readStore(FORMS_KEY, { on: true, gens: {} });
-const formModeFor = (t) => (!t.living ? "off" : formSettings.gens[t.g.gen] || "all");
+// National Dex Gen 7+ game tabs: just the regional forms that game has (Alolan Raichu next to Raichu...).
+const formModeFor = (t) => (!t.living ? (t.game && t.g.gen >= 7 ? "regional" : "off") : formSettings.gens[t.g.gen] || "all");
 
 // Add the forms that belong after each Pokémon.
 function withForms(t, ids, mode = formModeFor(t)) {
   if (mode === "off" || t.composite) return ids;
   const gameSet = t.game ? SPRITE_SETS.find((s) => s.id === t.game.sprite) : null;  // the game's own forms
-  const filterSet = isFiltered(t) ? setFor(t) : null;
+  const filterSet = mode !== "regional" && isFiltered(t) ? setFor(t) : null;
   const out = [];
   for (const id of ids) {
     out.push(id);
     for (const f of FORMS_BY_SPECIES.get(id) || []) {
+      if (mode === "regional") {
+        if (!REGIONAL_FORM.test(f.name)) continue;
+        // Legends: Arceus: these only exist as Hisuian there, and their plain slot already shows that form.
+        if (t.game.id === "pla" && PLA_HISUI[id]) continue;
+      }
       if (mode !== "every" && f.gen > t.g.gen) continue;      // didn't exist yet in that generation
       if (gameSet && !hasSprite(gameSet, f.id)) continue;      // not in that game
       if (filterSet && !hasSprite(filterSet, f.id)) continue;
@@ -1228,6 +1236,8 @@ function nationalRows() {
       // The sheet's Legends: Arceus section was built before the 16 Hisuian-only Pokémon were added:
       // they have no row there (yet), so skip them to keep every other row lined up.
       if (sec.key === "8:pla" && PLA_HISUI[id] && !SHEET_HAS_PLA_HISUI) continue;
+      // Regional-form slots (Alolan Raichu...) were added after the sheet was built: no rows for them yet.
+      if (isForm(id) && !SHEET_HAS_REGIONAL) continue;
       out.push({ row: row++, dex: id, id: sec.n * SEC + id });
     }
   });
