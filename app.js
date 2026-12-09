@@ -102,7 +102,7 @@ function writeStore(key, value) {
 }
 // Settings that follow you between the phone app and the website (saved through the sheet script).
 const BASE_SYNCED_SETTINGS = ["dexBoxTracker.sprites", "dexBoxTracker.gameOnly", "dexBoxTracker.game",
-  "dexBoxTracker.forms", "dexBoxTracker.colors", "dexBoxTracker.missingOnly", "dexBoxTracker.catchOnly"];
+  "dexBoxTracker.forms", "dexBoxTracker.colors", "dexBoxTracker.missingOnly", "dexBoxTracker.catchOnly", "dexBoxTracker.bestOdds"];
 // Box layout (4 side by side) only syncs if you turn that on (on each device that should follow it).
 const LAYOUT_KEY = "dexBoxTracker.layout", LAYOUT_SYNC_KEY = "dexBoxTracker.layoutSync";
 const syncedSettings = () => {
@@ -1020,7 +1020,7 @@ function showDetails(id) {
   if (info.d) {
     html += `<h4>Regional Dex</h4><div class="det-dex">${info.d.map(([n, num]) => `<span>${esc(n)} <b>#${pad(num)}</b></span>`).join("")}</div>`;
   }
-  html += `<h4>Where to catch</h4><div id="detLocs" class="det-none">Loading…</div>`;
+  html += `<h4>Where to catch</h4><div id="detLocsWrap"><div id="detLocs" class="det-none">Loading…</div></div>`;
   const slug = base.toLowerCase().replace("♀", "-f").replace("♂", "-m").normalize("NFD").replace(/[̀-ͯ]/g, "")
     .replace(/[.':]/g, "").replace(/\s+/g, "-");
   html += `<div class="det-links">
@@ -1040,7 +1040,7 @@ function loadLocations() {
   return (locationsLoading ||= new Promise((ok, fail) => {
     const s = document.createElement("script");
     // "?v=": bump when locations.js changes format (browsers cache it).
-    s.src = "locations.js?v=2"; s.onload = ok; s.onerror = () => { locationsLoading = null; fail(); };
+    s.src = "locations.js?v=3"; s.onload = ok; s.onerror = () => { locationsLoading = null; fail(); };
     document.head.appendChild(s);
   }));
 }
@@ -1054,6 +1054,13 @@ function versionBar(vs) {
   }).join(", ")})`;
   return `--bar:${stops("to bottom", 0)};--tint:${stops("90deg", 22)}`;
 }
+const BEST_ODDS_KEY = "dexBoxTracker.bestOdds";
+$("details").addEventListener("change", (e) => {
+  if (e.target.id !== "bestOdds") return;
+  writeStore(BEST_ODDS_KEY, e.target.checked);
+  const id = +e.target.dataset.id, wrap = $("detLocsWrap");
+  if (wrap) wrap.innerHTML = locationsHtml(id);
+});
 const NO_LOC_DATA = { bdsp: "Brilliant Diamond/Shining Pearl", pla: "Legends: Arceus", sv: "Scarlet/Violet", za: "Legends: Z-A" };
 // National side: only the games of the tab you're on (Gen 1 tab → Red/Blue/Yellow; a game tab → that game).
 // Living Dex side: every game.
@@ -1075,10 +1082,20 @@ function locationsHtml(id) {
     return `<p class="det-none">${missing ? `No catch-location data for ${NO_LOC_DATA[t.game.id]} yet (use the links below).`
       : t.living ? "No wild or gift encounters listed." : `Not catchable in the wild in Gen ${t.g.gen} games (trade, evolve or breed).`}</p>`;
   }
-  return `<div class="det-locs">${shown.map(([g, lines]) => {
+  // "Best odds": in each game, the spot(s) with the highest encounter rate (★). Only offered when some
+  // game has more than one spot. Gifts and one-time encounters have no rate, so they never count as best.
+  const bestOn = readStore(BEST_ODDS_KEY, false);
+  const multi = shown.some(([, lines]) => lines.length > 1);
+  const toggle = multi ? `<label class="toggle det-best"><input type="checkbox" id="bestOdds" data-id="${id}"${bestOn ? " checked" : ""}>
+    <span>Best odds only</span></label>` : "";
+  return `${toggle}<div class="det-locs">${shown.map(([g, all]) => {
     const [gen, label] = LOCATIONS.games[g];
+    const top = Math.max(...all.map((l) => l[2] || 0));
+    const isBest = (l) => top > 0 && l[2] === top;
+    const lines = bestOn && top > 0 ? all.filter(isBest) : all;
     return `<details${shown.length <= 3 ? " open" : ""}><summary>${t.living ? `<small>Gen ${gen}</small> ` : ""}${esc(label)}
-      <span>${lines.length}</span></summary><ul>${lines.map(([text, vs]) => `<li style="${versionBar(vs)}">${esc(text)}</li>`).join("")}</ul></details>`;
+      <span>${lines.length}${lines.length < all.length ? ` of ${all.length}` : ""}</span></summary><ul>${lines.map((l) =>
+      `<li style="${versionBar(l[1])}"${isBest(l) && all.length > 1 ? ' class="best"' : ""}>${esc(l[0])}</li>`).join("")}</ul></details>`;
   }).join("")}</div>`;
 }
 $("detailsClose").addEventListener("click", () => ($("details").hidden = true));

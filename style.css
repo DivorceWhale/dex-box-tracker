@@ -402,3 +402,5 @@ dialog .link-btn { background: none !important; border: 0 !important; color: var
 .gen-toggles .toggle { padding: 4px 0; gap: 8px; }
 .gen-toggles .toggle input { margin: 0; flex-shrink: 0; }
 #catchOnlyWrap[hidden] { display: none; }
+.det-best { margin: -2px 0 8px; }
+.det-locs li.best::after { content: "★ best odds"; float: right; margin-left: 8px; font-size: .7rem; font-weight: 700; color: var(--accent); }
