@@ -406,6 +406,10 @@ dialog .link-btn { background: none !important; border: 0 !important; color: var
 .gen-toggles .toggle { padding: 4px 0; gap: 8px; }
 .gen-toggles .toggle input { margin: 0; flex-shrink: 0; }
 #catchOnlyWrap[hidden] { display: none; }
+#genOnlyWrap[hidden] { display: none; }
+.gen-only .slot.offgen { visibility: hidden; }
+.gen-only .box.nogen { display: none; }
+.gen-only.missing-only .box.catch-full:not(.keep) { display: none; }
 .det-best { margin: -2px 0 8px; display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .det-best small { opacity: .75; }
 .under-tag { font-size: .7rem; color: #3ddc84; white-space: nowrap; }

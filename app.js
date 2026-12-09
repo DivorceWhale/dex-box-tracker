@@ -109,7 +109,7 @@ function writeStore(key, value) {
 }
 // Settings that follow you between the phone app and the website (saved through the sheet script).
 const BASE_SYNCED_SETTINGS = ["dexBoxTracker.sprites", "dexBoxTracker.gameOnly", "dexBoxTracker.game",
-  "dexBoxTracker.forms", "dexBoxTracker.colors", "dexBoxTracker.missingOnly", "dexBoxTracker.catchOnly", "dexBoxTracker.bestOdds", "dexBoxTracker.underLevel"];
+  "dexBoxTracker.forms", "dexBoxTracker.colors", "dexBoxTracker.missingOnly", "dexBoxTracker.catchOnly", "dexBoxTracker.genOnly", "dexBoxTracker.bestOdds", "dexBoxTracker.underLevel"];
 // Box layout (4 side by side) only syncs if you turn that on (on each device that should follow it).
 const LAYOUT_KEY = "dexBoxTracker.layout", LAYOUT_SYNC_KEY = "dexBoxTracker.layoutSync";
 const syncedSettings = () => {
@@ -544,6 +544,7 @@ function renderGen() {
   });
   boxesEl.innerHTML = html;
   if (typeof markCatchable === "function") markCatchable();
+  if (typeof markGen === "function") markGen();
   renderBoxJump(boxes);
   renderCounts();
 }
@@ -567,7 +568,7 @@ function updateBox(boxEl) {
   const got = slots.filter((s) => done.has(+s.dataset.id)).length, size = slots.length;
   boxEl.classList.toggle("full", got === size);
   // Catchable only + Missing only: nothing left here that can be caught.
-  boxEl.classList.toggle("catch-full", slots.every((s) => s.classList.contains("uncatch") || done.has(+s.dataset.id)));
+  boxEl.classList.toggle("catch-full", slots.every((s) => s.classList.contains("uncatch") || s.classList.contains("offgen") || done.has(+s.dataset.id)));
   boxEl.querySelector(".count").textContent = `${got}/${size}`;
   boxEl.querySelector(".box-all").textContent = got === size ? "Clear" : "All";
 }
@@ -868,6 +869,7 @@ function showTracker(t) {
   done = progress[t.key];
   if (typeof applyMissing === "function") applyMissing();   // each tab has its own "Missing only"
   if (typeof applyCatch === "function") applyCatch();
+  if (typeof applyGen === "function") applyGen();
   applyColor();
   renderTabs();
   renderGameTabs();
@@ -1049,7 +1051,7 @@ function loadLocations() {
   return (locationsLoading ||= new Promise((ok, fail) => {
     const s = document.createElement("script");
     // "?v=": bump when locations.js changes format (browsers cache it).
-    s.src = "locations.js?v=5"; s.onload = ok; s.onerror = () => { locationsLoading = null; fail(); };
+    s.src = "locations.js?v=6"; s.onload = ok; s.onerror = () => { locationsLoading = null; fail(); };
     document.head.appendChild(s);
   }));
 }
@@ -1198,6 +1200,43 @@ catchEl.addEventListener("change", () => {
   writeStore(CATCH_KEY, tabs);
   document.body.classList.toggle("catch-only", catchEl.checked);
   markCatchable();
+});
+
+// "This gen's Pokémon only" (National side, per tab): on Gen 5 (or a Gen 5 game) show just #494–649,
+// plus regional forms that came out in that gen (Alolan in Gen 7, Galarian/Hisuian in Gen 8, Paldean in Gen 9).
+const GEN_KEY = "dexBoxTracker.genOnly";
+const genEl = $("genOnly");
+const genTabs = () => { const v = readStore(GEN_KEY, {}); return v && typeof v === "object" ? v : {}; };
+const FORM_GEN = { Alolan: 7, Galarian: 8, Hisuian: 8, Paldean: 9 };
+const genAvailable = (t) => !t.living && !t.composite && !t.g.home && !t.g.homeAll && t.g.gen > 1;
+function isThisGen(id, gen) {
+  const g = GENS.find((x) => x.gen === gen), sp = speciesOf(id);
+  if (isForm(id)) { const m = nameOf(id).match(REGIONAL_FORM); if (m) return FORM_GEN[m[1]] === gen; }
+  return sp >= g.start && sp <= g.end;
+}
+function markGen() {
+  const on = document.body.classList.contains("gen-only");
+  boxesEl.querySelectorAll(".box").forEach((box) => {
+    const slots = [...box.querySelectorAll(".slot[data-id]")];
+    for (const s of slots) s.classList.toggle("offgen", on && !isThisGen(+s.dataset.id, cur.g.gen));
+    box.classList.toggle("nogen", on && slots.every((s) => s.classList.contains("offgen")));
+    updateBox(box);
+  });
+}
+function applyGen() {
+  const ok = genAvailable(cur);
+  $("genOnlyWrap").hidden = !ok;
+  if (ok) $("genOnlyLabel").textContent = `Gen ${cur.g.gen} Pokémon only`;
+  genEl.checked = ok && !!genTabs()[cur.key];
+  document.body.classList.toggle("gen-only", genEl.checked);
+}
+applyGen();
+genEl.addEventListener("change", () => {
+  const tabs = genTabs();
+  if (genEl.checked) tabs[cur.key] = true; else delete tabs[cur.key];
+  writeStore(GEN_KEY, tabs);
+  document.body.classList.toggle("gen-only", genEl.checked);
+  markGen();
 });
 
 // ---------- backup menu ----------
