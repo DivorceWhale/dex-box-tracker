@@ -475,7 +475,7 @@ function renderTabs() {
   tabsEl.innerHTML = tabsNow().map((g) => {
     const t = trackerFor(g.gen), ids = targetIds(t), got = gotOf(t, ids);
     return `<button class="tab${g.gen === currentGen ? " active" : ""}${got === ids.length ? " complete" : ""}"
-      role="tab" data-gen="${g.gen}">${g.label}<small>${got}/${ids.length}</small></button>`;
+      role="tab" data-gen="${g.gen}">${g.label}${got === ids.length ? " ✓" : ""}<small>${got}/${ids.length}</small></button>`;
   }).join("");
   tabsEl.querySelector(".active")?.scrollIntoView({ inline: "center", block: "nearest" });
 }
