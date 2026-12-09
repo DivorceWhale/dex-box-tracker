@@ -1441,6 +1441,12 @@ $("layoutSync").addEventListener("change", (e) => {
 applyLayout();
 
 window.addEventListener("online", () => SheetSync.syncAll());
+// While the app/website stays open on screen, check every minute for changes made on your other device.
+setInterval(() => {
+  if (document.visibilityState !== "visible" || !navigator.onLine) return;
+  pullSettings();
+  for (const s of Object.values(SYNCS)) if (Date.now() - s.last() > 55000) s.sync();
+}, 60000);
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible") return;
   for (const s of Object.values(SYNCS)) if (Date.now() - s.last() > 30000) s.sync();
