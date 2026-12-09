@@ -69,6 +69,7 @@
       <button class="menu-tab" data-panel="statsPanel" role="tab">Stats</button>
       <button class="menu-tab" data-panel="formsPanel" role="tab">Forms</button>
       <button class="menu-tab" data-panel="colorsPanel" role="tab">Colors</button>
+      <button class="menu-tab" data-panel="layoutPanel" role="tab">Layout</button>
       <button class="menu-tab" data-panel="offlinePanel" role="tab">Offline</button>
       <button class="menu-tab" data-panel="syncPanel" role="tab">Sync</button>
     </div>
@@ -108,6 +109,19 @@
       <p>Pick a version color for each generation.</p>
       <div id="colorList" class="color-list"></div>
       <button id="resetColors">Reset to default colors</button>
+    </section>
+
+    <section id="layoutPanel" class="menu-panel" hidden>
+      <label class="toggle color-toggle">
+        <input type="checkbox" id="layoutGrid">
+        <span>Show 4 boxes side by side (then the next row)</span>
+      </label>
+      <p>Best on a computer or tablet. Off = one box under another.</p>
+      <label class="toggle color-toggle">
+        <input type="checkbox" id="layoutSync">
+        <span>Sync this setting with my other devices</span>
+      </label>
+      <p>Off = this device keeps its own layout (e.g. 4 across on the computer, 1 on the phone).</p>
     </section>
 
     <section id="syncPanel" class="menu-panel" hidden>

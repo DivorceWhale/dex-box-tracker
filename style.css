@@ -127,6 +127,15 @@ h2 { margin: 0; font-size: 1.25rem; }
 }
 
 .grid { display: grid; grid-template-columns: repeat(var(--cols, 6), 1fr); gap: 5px; }
+/* Wide screens: don't let the 4-column Gen 1/2 boxes blow each Pokémon up huge; keep the box snug and centered. */
+@media (min-width: 700px) {
+  body:not(.boxes-grid) .box { max-width: calc(var(--cols, 6) * 105px + 22px); margin-left: auto; margin-right: auto; }
+}
+/* Layout option: 4 boxes side by side, then the next row (uses the whole screen width). */
+body.boxes-grid main { max-width: 1800px; }
+body.boxes-grid #boxes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; align-items: start; }
+body.boxes-grid #boxes .box { margin-bottom: 0; }
+body.boxes-grid #boxes::after { grid-column: 1 / -1; }
 .slot {
   position: relative;
   aspect-ratio: 1 / 1.22;

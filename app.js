@@ -98,11 +98,18 @@ function readStore(key, fallback) {
 }
 function writeStore(key, value) {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
-  if (SYNCED_SETTINGS.includes(key) && !settingsApplying) settingsChanged();
+  if (syncedSettings().includes(key) && !settingsApplying) settingsChanged();
 }
 // Settings that follow you between the phone app and the website (saved through the sheet script).
-const SYNCED_SETTINGS = ["dexBoxTracker.sprites", "dexBoxTracker.gameOnly", "dexBoxTracker.game",
+const BASE_SYNCED_SETTINGS = ["dexBoxTracker.sprites", "dexBoxTracker.gameOnly", "dexBoxTracker.game",
   "dexBoxTracker.forms", "dexBoxTracker.colors", "dexBoxTracker.missingOnly"];
+// Box layout (4 side by side) only syncs if you turn that on (on each device that should follow it).
+const LAYOUT_KEY = "dexBoxTracker.layout", LAYOUT_SYNC_KEY = "dexBoxTracker.layoutSync";
+const syncedSettings = () => {
+  let on = false;
+  try { on = JSON.parse(localStorage.getItem(LAYOUT_SYNC_KEY)) === true; } catch {}
+  return on ? [...BASE_SYNCED_SETTINGS, LAYOUT_KEY] : BASE_SYNCED_SETTINGS;
+};
 const SETTINGS_TIME_KEY = "dexBoxTracker.settingsTime";
 var settingsApplying = false, settingsTimer = null;
 function settingsChanged() {
@@ -1378,7 +1385,9 @@ async function settingsCall(body) {
 function pushSettings() {
   if (!readStore(SETTINGS_TIME_KEY, 0)) writeStore(SETTINGS_TIME_KEY, Date.now());   // first upload from this device
   const v = {};
-  for (const k of SYNCED_SETTINGS) { const raw = localStorage.getItem(k); if (raw != null) v[k] = JSON.parse(raw); }
+  for (const k of syncedSettings()) { const raw = localStorage.getItem(k); if (raw != null) v[k] = JSON.parse(raw); }
+  // Not syncing the layout here: pass along the shared one untouched, for devices that do.
+  if (!(LAYOUT_KEY in v)) { const shared = readStore("dexBoxTracker.sharedLayout", null); if (shared) v[LAYOUT_KEY] = shared; }
   settingsCall({ action: "settings-put", settings: { t: readStore(SETTINGS_TIME_KEY, 0), v } }).catch(() => {});
 }
 async function pullSettings() {
@@ -1386,14 +1395,15 @@ async function pullSettings() {
   try { res = await settingsCall({ action: "settings-get" }); } catch { return; }
   if (!res || !res.ok) return;   // not set up, or the script doesn't know settings yet
   const remote = res.settings, localT = readStore(SETTINGS_TIME_KEY, 0);
+  if (remote && remote.v && remote.v[LAYOUT_KEY]) writeStore("dexBoxTracker.sharedLayout", remote.v[LAYOUT_KEY]);
   // Nothing saved yet: this device's settings become the shared ones (if it has any).
-  if (!remote) { if (SYNCED_SETTINGS.some((k) => localStorage.getItem(k) != null)) pushSettings(); return; }
+  if (!remote) { if (syncedSettings().some((k) => localStorage.getItem(k) != null)) pushSettings(); return; }
   if ((remote.t || 0) < localT) { pushSettings(); return; }   // this device is newer
   if ((remote.t || 0) === localT) return;
   // The other device changed something: take its settings and redraw.
   settingsApplying = true;
-  for (const k of SYNCED_SETTINGS) {
-    if (k in remote.v) writeStore(k, remote.v[k]); else localStorage.removeItem(k);
+  for (const k of syncedSettings()) {
+    if (k in remote.v) writeStore(k, remote.v[k]); else if (k !== LAYOUT_KEY) localStorage.removeItem(k);
   }
   writeStore(SETTINGS_TIME_KEY, remote.t);
   settingsApplying = false;
@@ -1404,9 +1414,29 @@ async function pullSettings() {
   colorSettings = readStore(COLORS_KEY, { on: true, gens: {} });
   missingEl.checked = readStore(MISSING_KEY, false);
   document.body.classList.toggle("missing-only", missingEl.checked);
+  applyLayout();
   showTracker(trackerFor(currentGen));
   toast("Settings updated from your other device");
 }
+
+// ---------- box layout: one box under another, or 4 side by side ----------
+function applyLayout() {
+  const grid = readStore(LAYOUT_KEY, { grid: false }).grid === true;
+  document.body.classList.toggle("boxes-grid", grid);
+  $("layoutGrid").checked = grid;
+  $("layoutSync").checked = readStore(LAYOUT_SYNC_KEY, false) === true;
+}
+$("layoutGrid").addEventListener("change", (e) => { writeStore(LAYOUT_KEY, { grid: e.target.checked }); applyLayout(); });
+$("layoutSync").addEventListener("change", (e) => {
+  writeStore(LAYOUT_SYNC_KEY, e.target.checked);
+  if (e.target.checked) {
+    // Turning it on: use the shared layout if another device set one, otherwise share this device's.
+    const shared = readStore("dexBoxTracker.sharedLayout", null);
+    if (shared) { settingsApplying = true; writeStore(LAYOUT_KEY, shared); settingsApplying = false; applyLayout(); }
+    else settingsChanged();
+  }
+});
+applyLayout();
 
 window.addEventListener("online", () => SheetSync.syncAll());
 document.addEventListener("visibilitychange", () => {
