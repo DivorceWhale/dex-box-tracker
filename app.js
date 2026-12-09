@@ -834,6 +834,7 @@ $("modeSwitch").addEventListener("click", (e) => {
 function showTracker(t) {
   cur = t;
   done = progress[t.key];
+  if (typeof applyMissing === "function") applyMissing();   // each tab has its own "Missing only"
   applyColor();
   renderTabs();
   renderGameTabs();
@@ -1010,11 +1011,22 @@ $("details").addEventListener("click", (e) => {
   if (link) showDetails(+link.dataset.sp);   // jump to the related Pokémon's details
 });
 
-missingEl.checked = readStore(MISSING_KEY, false);
-document.body.classList.toggle("missing-only", missingEl.checked);
-missingEl.addEventListener("change", () => {
+// "Missing only" is remembered per tab (each dex / game tab has its own), e.g. { "homeall": true }.
+function missingTabs() {
+  const v = readStore(MISSING_KEY, {});
+  if (v === true) return { [cur.key]: true };   // older saves were one switch for every tab: keep it on this tab
+  return v && typeof v === "object" ? v : {};
+}
+function applyMissing() {
+  missingEl.checked = !!missingTabs()[cur.key];
   document.body.classList.toggle("missing-only", missingEl.checked);
-  writeStore(MISSING_KEY, missingEl.checked);
+}
+applyMissing();
+missingEl.addEventListener("change", () => {
+  const tabs = missingTabs();
+  if (missingEl.checked) tabs[cur.key] = true; else delete tabs[cur.key];
+  writeStore(MISSING_KEY, tabs);
+  document.body.classList.toggle("missing-only", missingEl.checked);
   boxesEl.querySelectorAll(".box.keep, .slot.keep").forEach((b) => b.classList.remove("keep"));
 });
 
@@ -1414,8 +1426,6 @@ async function pullSettings() {
   gameChoice = readStore(GAME_KEY, {});
   formSettings = readStore(FORMS_KEY, { on: true, gens: {} });
   colorSettings = readStore(COLORS_KEY, { on: true, gens: {} });
-  missingEl.checked = readStore(MISSING_KEY, false);
-  document.body.classList.toggle("missing-only", missingEl.checked);
   applyLayout();
   showTracker(trackerFor(currentGen));
   toast("Settings updated from your other device");
