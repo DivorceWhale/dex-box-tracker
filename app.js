@@ -474,6 +474,9 @@ function renderGameTabs() {
   }).join("");
 }
 
+// "211 boxes · 30 per box" (the old "211 boxes of 30" read like "211 out of 30")
+const boxCountText = (n, size) => `${n} ${n === 1 ? "box" : "boxes"} · ${size} per box`;
+
 function renderGen() {
   const t = cur, g = t.g, set = setFor(t), BOX_SIZE = t.living ? 30 : g.boxSize;
   $("undoBar").hidden = true;   // an undo only applies to the screen it came from
@@ -525,7 +528,7 @@ function renderCounts() {
   const forms = ids.filter(isForm).length;
   $("genTitle").textContent = t.game ? `Gen ${g.gen} · ${t.game.name}` : g.home ? "Pokémon HOME"
     : g.homeAll ? "Pokémon HOME" : `Gen ${g.gen} ${t.living ? "Living" : "National"} Dex`;
-  $("genSub").textContent = `${got} / ${ids.length} done${forms ? ` (${forms} forms)` : ""} · ${scope} · ${layoutBoxes(t, ids).length} boxes of ${t.living ? 30 : g.boxSize}`;
+  $("genSub").textContent = `${got} / ${ids.length} done${forms ? ` (${forms} forms)` : ""} · ${scope} · ${boxCountText(layoutBoxes(t, ids).length, t.living ? 30 : g.boxSize)}`;
   $("genFill").style.width = `${ids.length ? (got / ids.length) * 100 : 0}%`;
   const shown = SHOWN(), finished = shown.filter(isComplete).length;
   $("overallText").textContent = `${finished} / ${shown.length} dexes complete`;
