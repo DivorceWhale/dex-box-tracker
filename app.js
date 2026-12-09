@@ -1039,7 +1039,8 @@ function loadLocations() {
   if (typeof LOCATIONS !== "undefined") return Promise.resolve();
   return (locationsLoading ||= new Promise((ok, fail) => {
     const s = document.createElement("script");
-    s.src = "locations.js?v=2"; s.onload = ok;   // bump when locations.js changes format (browsers cache it) s.onerror = () => { locationsLoading = null; fail(); };
+    // "?v=": bump when locations.js changes format (browsers cache it).
+    s.src = "locations.js?v=2"; s.onload = ok; s.onerror = () => { locationsLoading = null; fail(); };
     document.head.appendChild(s);
   }));
 }
