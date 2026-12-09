@@ -98,6 +98,17 @@ function readStore(key, fallback) {
 }
 function writeStore(key, value) {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
+  if (SYNCED_SETTINGS.includes(key) && !settingsApplying) settingsChanged();
+}
+// Settings that follow you between the phone app and the website (saved through the sheet script).
+const SYNCED_SETTINGS = ["dexBoxTracker.sprites", "dexBoxTracker.gameOnly", "dexBoxTracker.game",
+  "dexBoxTracker.forms", "dexBoxTracker.colors", "dexBoxTracker.missingOnly"];
+const SETTINGS_TIME_KEY = "dexBoxTracker.settingsTime";
+var settingsApplying = false, settingsTimer = null;
+function settingsChanged() {
+  try { localStorage.setItem(SETTINGS_TIME_KEY, JSON.stringify(Date.now())); } catch {}
+  clearTimeout(settingsTimer);
+  settingsTimer = setTimeout(() => pushSettings(), 1500);
 }
 // Number lists are stored as short ranges: [1,2,3,7,9,10] <-> "1-3,7,9-10"
 function toRanges(set) {
@@ -1326,6 +1337,7 @@ $("syncSave").addEventListener("click", () => {
   if (!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(url)) { toast("Paste the Web app URL (ends in /exec)"); return; }
   if (!key) { toast("Type the password you put in the script"); return; }
   SheetSync.now().setup(url, key);
+  setTimeout(pullSettings, 2000);   // a newly set-up device takes your saved settings
 });
 $("syncNow").addEventListener("click", () => SheetSync.now().sync());
 $("syncOff").addEventListener("click", () => {
@@ -1338,10 +1350,69 @@ $("syncBadge").addEventListener("click", () => {
   $("menu").showModal();
   showMenuPanel("syncPanel");
 });
+// ---------- settings sync (phone app <-> website) ----------
+// Uses the National sheet's script if it's set up, otherwise the Living one. Newest change wins.
+function settingsScript() {
+  for (const side of ["national", "living"]) {
+    const c = readStore(SYNC_SIDES[side].store, {});
+    if (c.url && c.key) return { url: c.url, key: c.key, tab: SYNC_SIDES[side].tab };
+  }
+  return null;
+}
+async function settingsCall(body) {
+  const c = settingsScript();
+  if (!c) return null;
+  const payload = JSON.stringify(Object.assign({ key: c.key, tab: c.tab }, body));
+  let text;
+  try {
+    const r = await fetch(c.url, { method: "POST", body: payload, headers: { "Content-Type": "text/plain;charset=utf-8" } });
+    text = await r.text();
+  } catch (err) {
+    const H = window.Capacitor?.Plugins?.CapacitorHttp;
+    if (!H || !Offline.native) throw err;
+    const r = await H.request({ url: c.url, method: "POST", data: payload, headers: { "Content-Type": "text/plain;charset=utf-8" } });
+    text = typeof r.data === "string" ? r.data : JSON.stringify(r.data);
+  }
+  return JSON.parse(text);
+}
+function pushSettings() {
+  if (!readStore(SETTINGS_TIME_KEY, 0)) writeStore(SETTINGS_TIME_KEY, Date.now());   // first upload from this device
+  const v = {};
+  for (const k of SYNCED_SETTINGS) { const raw = localStorage.getItem(k); if (raw != null) v[k] = JSON.parse(raw); }
+  settingsCall({ action: "settings-put", settings: { t: readStore(SETTINGS_TIME_KEY, 0), v } }).catch(() => {});
+}
+async function pullSettings() {
+  let res;
+  try { res = await settingsCall({ action: "settings-get" }); } catch { return; }
+  if (!res || !res.ok) return;   // not set up, or the script doesn't know settings yet
+  const remote = res.settings, localT = readStore(SETTINGS_TIME_KEY, 0);
+  // Nothing saved yet: this device's settings become the shared ones (if it has any).
+  if (!remote) { if (SYNCED_SETTINGS.some((k) => localStorage.getItem(k) != null)) pushSettings(); return; }
+  if ((remote.t || 0) < localT) { pushSettings(); return; }   // this device is newer
+  if ((remote.t || 0) === localT) return;
+  // The other device changed something: take its settings and redraw.
+  settingsApplying = true;
+  for (const k of SYNCED_SETTINGS) {
+    if (k in remote.v) writeStore(k, remote.v[k]); else localStorage.removeItem(k);
+  }
+  writeStore(SETTINGS_TIME_KEY, remote.t);
+  settingsApplying = false;
+  spriteChoice = readStore(SPRITES_KEY, {});
+  gameOnly = readStore(GAME_ONLY_KEY, {});
+  gameChoice = readStore(GAME_KEY, {});
+  formSettings = readStore(FORMS_KEY, { on: true, gens: {} });
+  colorSettings = readStore(COLORS_KEY, { on: true, gens: {} });
+  missingEl.checked = readStore(MISSING_KEY, false);
+  document.body.classList.toggle("missing-only", missingEl.checked);
+  showTracker(trackerFor(currentGen));
+  toast("Settings updated from your other device");
+}
+
 window.addEventListener("online", () => SheetSync.syncAll());
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible") return;
   for (const s of Object.values(SYNCS)) if (Date.now() - s.last() > 30000) s.sync();
+  pullSettings();
 });
 
 Offline.recheck();
@@ -1349,5 +1420,6 @@ renderModeSwitch();
 showTracker(cur);
 SheetSync.render();
 SheetSync.syncAll();
+pullSettings();
 updateWidget(true);   // refresh the home-screen widgets on launch, with a new random Pokémon
 setTimeout(() => AutoBackup.write().catch(() => {}), 2500);
