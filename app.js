@@ -145,6 +145,15 @@ const defaultSprite = (id) => `${SPRITE_BASE}${fileOf(id)}.png`;
 // Animated 3D models in the style used from X/Y onward.
 const showdown = (id) => `${SPRITE_BASE}other/showdown/${fileOf(id)}.gif`;
 const game = (folder, ext = "png") => (id) => `${SPRITE_BASE}versions/${folder}/${fileOf(id)}.${ext}`;
+// In Legends: Arceus these Pokémon only exist in their Hisuian form, so a plain slot for them
+// (e.g. Growlithe on the National Dex tab) shows the Hisuian sprite.
+const PLA_HISUI = { 58: 10229, 59: 10230, 100: 10231, 101: 10232, 157: 10233, 211: 10234, 503: 10236,
+  549: 10237, 550: 10247, 570: 10238, 571: 10239, 628: 10240, 705: 10241, 706: 10242, 713: 10243, 724: 10244 };
+const SHEET_HAS_PLA_HISUI = false;   // set true once the National sheet has rows for them
+const plaSprite = (id) => {
+  const file = fileOf(id), hisui = /^\d+$/.test(file) && PLA_HISUI[+file];
+  return `${SPRITE_BASE}versions/generation-viii/legends-arceus/${hisui || file}.webp`;
+};
 // max = highest Dex number the set has. Anything missing falls back to the default sprite.
 // smooth = 3D renders (don't use the pixel-art scaling). whiteBg = sprite has a white background.
 const SPRITE_SETS = [
@@ -182,7 +191,7 @@ const SPRITE_SETS = [
 
   { id: "swsh", group: "Gen 8 games", name: "Sword / Shield", url: game("generation-viii/sword-shield", "webp"), max: 905, smooth: true },
   { id: "bdsp", group: "Gen 8 games", name: "Brilliant Diamond / Shining Pearl", url: game("generation-viii/brilliant-diamond-shining-pearl", "webp"), max: 905, smooth: true },
-  { id: "pla", group: "Gen 8 games", name: "Legends: Arceus", url: game("generation-viii/legends-arceus", "webp"), max: 905, smooth: true },
+  { id: "pla", group: "Gen 8 games", name: "Legends: Arceus", url: plaSprite, max: 905, smooth: true },
 
   { id: "sv", group: "Gen 9 games", name: "Scarlet / Violet", url: game("generation-ix/scarlet-violet", "webp"), max: 1025, smooth: true },
   { id: "za", group: "Gen 9 games", name: "Legends: Z-A", url: game("generation-ix/legends-za", "webp"), max: 1025, smooth: true },
@@ -1215,7 +1224,12 @@ function nationalRows() {
   let row = 2;
   SECTIONS.forEach((sec, i) => {
     if (i) row++;
-    for (const id of sec.ids) out.push({ row: row++, dex: id, id: sec.n * SEC + id });
+    for (const id of sec.ids) {
+      // The sheet's Legends: Arceus section was built before the 16 Hisuian-only Pokémon were added:
+      // they have no row there (yet), so skip them to keep every other row lined up.
+      if (sec.key === "8:pla" && PLA_HISUI[id] && !SHEET_HAS_PLA_HISUI) continue;
+      out.push({ row: row++, dex: id, id: sec.n * SEC + id });
+    }
   });
   return out;
 }
