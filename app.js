@@ -1,0 +1,1353 @@
+// Dex Box Tracker
+//
+// Gen 1–6 tabs: the National Dex as it stood at that generation (Gen 2 = #1–251, ...),
+//   filled straight through the boxes in Dex order.
+// Gen 7–9 tabs: a game switcher. Each game (e.g. Ultra Sun/Moon vs Let's Go) is its own
+//   tracker holding only the Pokémon in that game, with its own progress.
+// Every tracker keeps its OWN progress: marking Bulbasaur in Gen 1 doesn't mark it anywhere else.
+
+// Gen 1 and 2 games had 20-slot boxes (4 across × 5 down); later games use 30 (6 × 5).
+const GENS = [
+  { gen: 1, region: "Kanto",  start: 1,   end: 151, boxSize: 20, cols: 4 },
+  { gen: 2, region: "Johto",  start: 152, end: 251, boxSize: 20, cols: 4 },
+  { gen: 3, region: "Hoenn",  start: 252, end: 386 },
+  { gen: 4, region: "Sinnoh", start: 387, end: 493 },
+  { gen: 5, region: "Unova",  start: 494, end: 649 },
+  { gen: 6, region: "Kalos",  start: 650, end: 721 },
+  { gen: 7, region: "Alola",  start: 722, end: 809 },
+  { gen: 8, region: "Galar",  start: 810, end: 905 },
+  { gen: 9, region: "Paldea", start: 906, end: 1025 },
+];
+for (const g of GENS) { g.boxSize ??= 30; g.cols ??= 6; g.label = `Gen ${g.gen}`; }
+// The Pokémon HOME tab: the whole National Dex, and every generation starts in a new box.
+const HOME_G = { gen: 10, label: "HOME", region: "All regions", start: 1, end: 1025, boxSize: 30, cols: 6, home: true };
+// HOME "All dexes": Gen 1–6's National Dex one after another (Gen 1's 151, then Gen 2's 251, ...), then each
+// Gen 7–9 game's own dex, each section starting a new box, no forms. Every section shares progress with its tab.
+const HOME_ALL_G = { gen: 11, label: "HOME", region: "Every dex", start: 1, end: 1025, boxSize: 30, cols: 6, homeAll: true };
+// Dex Box Tracker (base) gets the every-dex HOME tab; Living Dex Tracker gets the new-box-per-generation one.
+// The switch at the top: "national" (no forms, HOME = every dex in a row) or "living" (forms, HOME = a new
+// box each generation). The two sides keep separate progress (living keys start with "L:").
+const MODE_KEY = "dexBoxTracker.mode";
+let dexMode = localStorage.getItem(MODE_KEY) === "living" ? "living" : "national";
+const MODE_TABS = { national: [...GENS, HOME_ALL_G], living: [...GENS, HOME_G] };
+const tabsNow = () => MODE_TABS[dexMode];
+const prefixOf = (m) => (m === "living" ? "L:" : "");
+// Slots on the HOME All tab are numbered section × 1,000,000 + Dex number, so the same Pokémon can
+// appear once per section. baseId() turns that back into the Dex number.
+const SEC = 1000000;
+const baseId = (x) => x % SEC;
+const secOf = (x) => Math.floor(x / SEC);
+
+// Games with their own tracker. dex = the Pokémon in that game (National Dex numbers, as ranges);
+// "avail:<set>" means "use the list of Pokémon that game's sprite set has".
+const GAMES = {
+  7: [
+    { id: "usum", name: "Sun / Moon · Ultra Sun / Ultra Moon", short: "SM/USUM", dex: "1-807", sprite: "usum" },
+    { id: "lgpe", name: "Let's Go Pikachu / Eevee", short: "Let's Go", dex: "avail:lgpe", sprite: "lgpe" },
+  ],
+  8: [
+    { id: "swsh", name: "Sword / Shield", short: "SwSh", dex: "avail:swsh", sprite: "swsh" },
+    { id: "bdsp", name: "Brilliant Diamond / Shining Pearl", short: "BDSP", dex: "1-493", sprite: "bdsp" },
+    { id: "pla",  name: "Legends: Arceus", short: "Arceus", dex: "avail:pla", sprite: "pla" },
+  ],
+  9: [
+    { id: "sv", name: "Scarlet / Violet", short: "SV", dex: "avail:sv", sprite: "sv" },
+    { id: "za", name: "Legends: Z-A", short: "Z-A", dex: "avail:za", sprite: "za" },
+  ],
+};
+
+const OLD_STORE_KEY = "dexBoxTracker.done";      // oldest format (one list for all tabs)
+const STORE_KEY = "dexBoxTracker.progress";      // { "1": "1-151", "7:usum": "1-30", ... }
+const TAB_KEY = "dexBoxTracker.tab";
+const GAME_KEY = "dexBoxTracker.game";           // { "7": "usum", ... } which game each tab shows
+const MISSING_KEY = "dexBoxTracker.missingOnly";
+const SPRITES_KEY = "dexBoxTracker.sprites";     // keyed by tracker
+const GAME_ONLY_KEY = "dexBoxTracker.gameOnly";  // keyed by tracker (Gen 1–6 only)
+
+const pad = (n) => String(n).padStart(3, "0");
+const regionsUpTo = (g) => g.gen === 1 ? "Kanto" : `Kanto–${g.region}`;
+// ---------- forms (from forms.js) ----------
+// Form slots use PokeAPI's form id (always above 10000); normal slots use the Dex number.
+const FORM = new Map(FORMS.map(([id, species, name, gen, file]) => [id, { id, species, name, gen, file }]));
+const FORM_GEN_BY_FILE = new Map(FORMS.map(([, , , gen, file]) => [file, gen]));   // Living slots know forms by sprite file
+// Living Dex slots (from living.js, the LivingForm sheet) use ids from 50,000,001 up.
+const LIV = 50000000;
+const isLiv = (id) => id > LIV;
+const livOf = (id) => LIVING[id - LIV - 1];          // [dex, name, file, box, slot]
+const LIVING_IDS = LIVING.map((_, i) => LIV + i + 1);
+const isForm = (id) => (isLiv(id) ? +livOf(id)[2] > 10000 : baseId(id) > 10000);   // females show ♀ instead
+const speciesOf = (id) => (isLiv(id) ? livOf(id)[0] : isForm(id) ? FORM.get(baseId(id)).species : baseId(id));
+const nameOf = (id) => (isLiv(id) ? livOf(id)[1] : isForm(id) ? FORM.get(baseId(id)).name : POKEMON[baseId(id) - 1]);
+// Sprite file name: a Dex number, a form id, or "female/<n>".
+const fileOf = (id) => (isLiv(id) ? livOf(id)[2] : isForm(id) ? FORM.get(baseId(id)).file : baseId(id));
+const FORMS_BY_SPECIES = new Map();
+for (const f of FORM.values()) {
+  if (!FORMS_BY_SPECIES.has(f.species)) FORMS_BY_SPECIES.set(f.species, []);
+  FORMS_BY_SPECIES.get(f.species).push(f);
+}
+// Every Pokémon and form, in Dex order (each form right after its Pokémon).
+const ALL_IDS = [];
+for (let id = 1; id <= 1025; id++) { ALL_IDS.push(id); for (const f of FORMS_BY_SPECIES.get(id) || []) ALL_IDS.push(f.id); }
+
+const genOf = (id) => { const sp = speciesOf(id); return GENS.find((x) => sp >= x.start && sp <= x.end).gen; };
+
+// ---------- saved data helpers ----------
+function readStore(key, fallback) {
+  try { const v = localStorage.getItem(key); return v === null ? fallback : JSON.parse(v); }
+  catch { return fallback; }
+}
+function writeStore(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
+}
+// Number lists are stored as short ranges: [1,2,3,7,9,10] <-> "1-3,7,9-10"
+function toRanges(set) {
+  const ids = [...set].sort((a, b) => a - b), out = [];
+  for (let i = 0; i < ids.length; i++) {
+    let j = i;
+    while (j + 1 < ids.length && ids[j + 1] === ids[j] + 1) j++;
+    out.push(i === j ? `${ids[i]}` : `${ids[i]}-${ids[j]}`);
+    i = j;
+  }
+  return out.join(",");
+}
+function fromRanges(text, max) {
+  const set = new Set();
+  for (const part of String(text).split(",")) {
+    const m = part.trim().match(/^(\d+)(?:-(\d+))?$/);
+    if (!m) continue;
+    const a = +m[1], b = m[2] ? +m[2] : a;
+    for (let i = a; i <= Math.min(b, max); i++) if (i >= 1) set.add(i);
+  }
+  return set;
+}
+
+// ---------- sprite sets (from the PokeAPI sprites collection) ----------
+const SPRITE_BASE = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/";
+const defaultSprite = (id) => `${SPRITE_BASE}${fileOf(id)}.png`;
+// Animated 3D models in the style used from X/Y onward.
+const showdown = (id) => `${SPRITE_BASE}other/showdown/${fileOf(id)}.gif`;
+const game = (folder, ext = "png") => (id) => `${SPRITE_BASE}versions/${folder}/${fileOf(id)}.${ext}`;
+// max = highest Dex number the set has. Anything missing falls back to the default sprite.
+// smooth = 3D renders (don't use the pixel-art scaling). whiteBg = sprite has a white background.
+const SPRITE_SETS = [
+  { id: "default", group: "Any tab", name: "Default (modern pixel)", url: defaultSprite, max: 1025 },
+  { id: "home", group: "Any tab", name: "Pokémon HOME", url: (id) => `${SPRITE_BASE}other/home/${fileOf(id)}.png`, max: 1025, smooth: true },
+  { id: "anim3d", group: "Any tab", name: "Animated 3D (Gen 6+ style)", url: showdown, max: 1025 },
+
+  { id: "rb", group: "Gen 1 games", name: "Red / Blue", url: game("generation-i/red-blue/transparent"), max: 151 },
+  { id: "yellow", group: "Gen 1 games", name: "Yellow", url: game("generation-i/yellow/transparent"), max: 151 },
+  { id: "yellow-gbc", group: "Gen 1 games", name: "Yellow (Game Boy Color)", url: game("generation-i/yellow/gbc"), max: 151, whiteBg: true },
+  { id: "rg-jp", group: "Gen 1 games", name: "Red / Green (Japan)", url: game("generation-i/red-green-japan"), max: 151 },
+
+  { id: "gold", group: "Gen 2 games", name: "Gold", url: game("generation-ii/gold/transparent"), max: 251 },
+  { id: "silver", group: "Gen 2 games", name: "Silver", url: game("generation-ii/silver/transparent"), max: 251 },
+  { id: "crystal", group: "Gen 2 games", name: "Crystal", url: game("generation-ii/crystal/transparent"), max: 251 },
+  { id: "crystal-anim", group: "Gen 2 games", name: "Crystal (animated)", url: game("generation-ii/crystal/animated", "gif"), max: 251 },
+
+  { id: "rs", group: "Gen 3 games", name: "Ruby / Sapphire", url: game("generation-iii/ruby-sapphire"), max: 386 },
+  { id: "emerald", group: "Gen 3 games", name: "Emerald", url: game("generation-iii/emerald"), max: 386 },
+  { id: "frlg", group: "Gen 3 games", name: "FireRed / LeafGreen", url: game("generation-iii/firered-leafgreen"), max: 386 },
+
+  { id: "dp", group: "Gen 4 games", name: "Diamond / Pearl", url: game("generation-iv/diamond-pearl"), max: 493 },
+  { id: "platinum", group: "Gen 4 games", name: "Platinum", url: game("generation-iv/platinum"), max: 493 },
+  { id: "hgss", group: "Gen 4 games", name: "HeartGold / SoulSilver", url: game("generation-iv/heartgold-soulsilver"), max: 493 },
+
+  { id: "bw", group: "Gen 5 games", name: "Black / White", url: game("generation-v/black-white"), max: 649 },
+  { id: "bw-anim", group: "Gen 5 games", name: "Black / White (animated)", url: game("generation-v/black-white/animated", "gif"), max: 649 },
+
+  { id: "xy-anim", group: "Gen 6 games", name: "X / Y (animated)", url: showdown, max: 721 },
+  { id: "xy", group: "Gen 6 games", name: "X / Y (still)", url: game("generation-vi/x-y"), max: 721 },
+  { id: "oras", group: "Gen 6 games", name: "Omega Ruby / Alpha Sapphire", url: game("generation-vi/omega-ruby-alpha-sapphire"), max: 721 },
+
+  { id: "usum", group: "Gen 7 games", name: "Ultra Sun / Ultra Moon", url: game("generation-vii/ultra-sun-ultra-moon", "gif"), max: 809 },
+  { id: "lgpe", group: "Gen 7 games", name: "Let's Go Pikachu / Eevee", url: game("generation-vii/lets-go-pikachu-lets-go-eevee", "gif"), max: 809 },
+
+  { id: "swsh", group: "Gen 8 games", name: "Sword / Shield", url: game("generation-viii/sword-shield", "webp"), max: 905, smooth: true },
+  { id: "bdsp", group: "Gen 8 games", name: "Brilliant Diamond / Shining Pearl", url: game("generation-viii/brilliant-diamond-shining-pearl", "webp"), max: 905, smooth: true },
+  { id: "pla", group: "Gen 8 games", name: "Legends: Arceus", url: game("generation-viii/legends-arceus", "webp"), max: 905, smooth: true },
+
+  { id: "sv", group: "Gen 9 games", name: "Scarlet / Violet", url: game("generation-ix/scarlet-violet", "webp"), max: 1025, smooth: true },
+  { id: "za", group: "Gen 9 games", name: "Legends: Z-A", url: game("generation-ix/legends-za", "webp"), max: 1025, smooth: true },
+];
+// Sets that are one game's own Pokédex: on Gen 1–6 tabs these can hide Pokémon not in that game.
+const GAME_DEX = new Set(["lgpe", "swsh", "bdsp", "pla", "sv", "za"]);
+for (const s of SPRITE_SETS) {
+  if (SPRITE_AVAIL[s.id]) s.avail = fromRanges(SPRITE_AVAIL[s.id], 1025);
+  s.gameDex = GAME_DEX.has(s.id);
+  // Which form sprites the set has (X/Y animated uses the Animated 3D files).
+  const files = s.id === "default" ? [...FORM.values()].map((f) => f.file)
+    : FORM_FILES[s.id === "xy-anim" ? "anim3d" : s.id] || [];
+  s.formFiles = new Set(files);
+  s.femaleFiles = new Set(FEMALE_FILES[s.id === "xy-anim" ? "anim3d" : s.id] || []);
+}
+function hasSprite(set, id) {
+  if (isLiv(id)) {
+    const file = fileOf(id);
+    if (file.startsWith("female/")) return set.femaleFiles.has(file);
+    return +file > 10000 ? set.formFiles.has(file) : +file <= set.max && (!set.avail || set.avail.has(+file));
+  }
+  return isForm(id) ? set.formFiles.has(fileOf(id)) : baseId(id) <= set.max && (!set.avail || set.avail.has(baseId(id)));
+}
+const sprite = (id, set) => (hasSprite(set, id) ? set.url(id) : defaultSprite(id));
+// What each Gen 1–6 tab starts with (each game tab starts with its own game's sprites).
+const DEFAULT_SPRITES = { 1: "rb", 2: "crystal", 3: "emerald", 4: "platinum", 5: "bw", 6: "xy-anim", 10: "home", 11: "home" };
+
+// ---------- trackers ----------
+// A tracker is one thing you fill in: a Gen 1–6 tab, or one game on a Gen 7–9 tab.
+const TRACKERS = [];
+for (const living of [false, true]) {
+  const pre = living ? "L:" : "";
+  for (const g of GENS) {
+    // Living Dex tabs are plain generation tabs (only that generation's Pokémon), no game switcher.
+    if (GAMES[g.gen] && !living) {
+      for (const gm of GAMES[g.gen]) {
+        const dex = gm.dex.startsWith("avail:") ? SPRITE_AVAIL[gm.dex.slice(6)] : gm.dex;
+        TRACKERS.push({ key: `${pre}${g.gen}:${gm.id}`, g, game: gm, living, ids: [...fromRanges(dex, g.end)].sort((a, b) => a - b) });
+      }
+    } else {
+      TRACKERS.push({ key: `${pre}${g.gen}`, g, living });
+    }
+  }
+}
+TRACKERS.push({ key: "homeall", g: HOME_ALL_G, composite: true, living: false });
+TRACKERS.push({ key: "L:home", g: HOME_G, living: true });
+// National HOME's sections, numbered from 1: the Gen 1–6 tabs, then every Gen 7–9 game tracker.
+const SECTIONS = TRACKERS.filter((t) => !t.living && !t.g.home && !t.g.homeAll).map((t, i) => ({
+  n: i + 1, key: t.key,
+  label: t.game ? `Gen ${t.g.gen} · ${t.game.short}` : `Gen ${t.g.gen} Dex`,
+  ids: t.game ? t.ids : Array.from({ length: t.g.end }, (_, k) => k + 1),
+}));
+const SECTION_KEYS = Object.fromEntries(SECTIONS.map((x) => [x.n, x.key]));
+const SHOWN = () => TRACKERS.filter((t) => t.living === (dexMode === "living"));   // this side's dexes
+const trackerByKey = (key) => TRACKERS.find((t) => t.key === key);
+
+let spriteChoice = readStore(SPRITES_KEY, {});
+let gameOnly = readStore(GAME_ONLY_KEY, {});
+let gameChoice = readStore(GAME_KEY, {});
+
+function trackerFor(gen, m = dexMode) {
+  const pre = prefixOf(m);
+  if (gen === HOME_G.gen) return trackerByKey("L:home");
+  if (gen === HOME_ALL_G.gen) return trackerByKey("homeall");
+  if (!GAMES[gen] || m === "living") return trackerByKey(`${pre}${gen}`);
+  return trackerByKey(`${pre}${gen}:${gameChoice[gen]}`) || trackerByKey(`${pre}${gen}:${GAMES[gen][0].id}`);
+}
+function setFor(t) {
+  const id = spriteChoice[t.key] || (t.game ? t.game.sprite : DEFAULT_SPRITES[t.g.gen]);
+  return SPRITE_SETS.find((s) => s.id === id) || SPRITE_SETS[0];
+}
+const isFiltered = (t) => !t.game && !t.composite && !!gameOnly[t.key] && setFor(t).gameDex;
+// Forms (Living Dex side only). Each tab picks "all" (forms that existed by that generation),
+// "every" (all of its Pokémon's forms, later ones too) or "off". An older saved "new" counts as "all".
+const FORMS_KEY = "dexBoxTracker.forms";
+let formSettings = readStore(FORMS_KEY, { on: true, gens: {} });
+const formModeFor = (t) => (!t.living ? "off" : formSettings.gens[t.g.gen] || "all");
+
+// Add the forms that belong after each Pokémon.
+function withForms(t, ids, mode = formModeFor(t)) {
+  if (mode === "off" || t.composite) return ids;
+  const gameSet = t.game ? SPRITE_SETS.find((s) => s.id === t.game.sprite) : null;  // the game's own forms
+  const filterSet = isFiltered(t) ? setFor(t) : null;
+  const out = [];
+  for (const id of ids) {
+    out.push(id);
+    for (const f of FORMS_BY_SPECIES.get(id) || []) {
+      if (mode !== "every" && f.gen > t.g.gen) continue;      // didn't exist yet in that generation
+      if (gameSet && !hasSprite(gameSet, f.id)) continue;      // not in that game
+      if (filterSet && !hasSprite(filterSet, f.id)) continue;
+      out.push(f.id);
+    }
+  }
+  return out;
+}
+// The Pokémon a tracker shows, in Dex order.
+function targetIds(t) {
+  // Living Dex: the LivingForm sheet's list (HOME = all of it, a Gen tab = that generation's part).
+  if (t.living) return t.g.home ? LIVING_IDS : LIVING_IDS.filter((id) => genOf(id) === t.g.gen);
+  if (t.game) return withForms(t, t.ids);
+  if (t.composite) {
+    const ids = [];
+    for (const sec of SECTIONS) for (const id of sec.ids) ids.push(sec.n * SEC + id);
+    return ids;
+  }
+  const set = setFor(t), filter = isFiltered(t), ids = [];
+  // Living Dex generation tabs start at that generation's first Pokémon (HOME has them all).
+  const from = t.living && !t.g.home ? t.g.start : 1;
+  for (let id = from; id <= t.g.end; id++) if (!filter || hasSprite(set, id)) ids.push(id);
+  return withForms(t, ids);
+}
+// Split into boxes. On the HOME tab every generation starts a new box.
+function layoutBoxes(t, ids) {
+  if (t.living) {   // the sheet's own HOME boxes (box.num = HOME box number)
+    const boxes = [];
+    for (const id of ids) {
+      const n = livOf(id)[3];
+      if (!boxes.length || boxes[boxes.length - 1].num !== n) { const b = []; b.num = n; boxes.push(b); }
+      boxes[boxes.length - 1].push(id);
+    }
+    return boxes;
+  }
+  const size = t.g.boxSize, boxes = [];
+  let box = null, gen = null;
+  for (const id of ids) {
+    const g = t.g.homeAll ? secOf(id) : genOf(id);
+    if (!box || box.length === size || ((t.g.home || t.g.homeAll) && g !== gen)) { box = []; boxes.push(box); }
+    box.push(id); gen = g;
+  }
+  return boxes;
+}
+
+// ---------- progress ----------
+// Turn saved or backup data into { trackerKey: Set }.
+function loadProgress(data) {
+  const p = {};
+  // Living Dex: one list shared by its Gen tabs and HOME (they show parts of the same sheet).
+  const living = data && !Array.isArray(data) && data["L:living"] ? fromRanges(data["L:living"], LIV + LIVING.length) : new Set();
+  for (const t of TRACKERS) {
+    if (t.composite) continue;
+    if (t.living) { p[t.key] = living; continue; }
+    const max = 20000;   // Dex numbers, plus form ids (10001+)
+    let set = new Set();
+    if (Array.isArray(data)) {
+      // Oldest format: one shared list. Copy it into every tracker.
+      if (!t.living) set = new Set(data.map(Number).filter((n) => n >= 1 && n <= t.g.end));
+    } else if (data && typeof data === "object") {
+      if (data[t.key] != null) set = fromRanges(data[t.key], max);
+      // Before game trackers existed, Gen 7–9 progress was saved under "7"/"8"/"9":
+      // give it to that gen's first game.
+      else if (!t.living && t.game && t.game === GAMES[t.g.gen][0] && data[t.g.gen] != null) set = fromRanges(data[t.g.gen], max);
+    }
+    p[t.key] = set;
+  }
+  // HOME All: one "set" that reads and writes each section's own list, so it stays in sync.
+  const listOf = (uid) => p[SECTION_KEYS[secOf(uid)]] || new Set();
+  p.homeall = {
+    has: (uid) => listOf(uid).has(baseId(uid)),
+    add: (uid) => listOf(uid).add(baseId(uid)),
+    delete: (uid) => listOf(uid).delete(baseId(uid)),
+  };
+  // Sun/Moon used to be its own tracker; fold any of its progress into SM/USUM.
+  if (data && !Array.isArray(data) && data["7:sm"]) {
+    for (const id of fromRanges(data["7:sm"], 809)) p["7:usum"].add(id);
+  }
+  return p;
+}
+function exportProgress() {
+  const out = {};
+  for (const t of TRACKERS) if (!t.composite && !t.living && progress[t.key].size) out[t.key] = toRanges(progress[t.key]);
+  const living = progress["L:home"];
+  if (living.size) out["L:living"] = toRanges(living);
+  return out;
+}
+
+let saved = readStore(STORE_KEY, null);
+if (saved === null) saved = readStore(OLD_STORE_KEY, {});
+let progress = loadProgress(saved);
+let currentGen = readStore(TAB_KEY, 1);
+if (currentGen === 10 && dexMode === "national") currentGen = 11;
+if (currentGen === 11 && dexMode === "living") currentGen = 10;
+if (!tabsNow().some((g) => g.gen === currentGen)) currentGen = 1;
+let cur = trackerFor(currentGen);     // the tracker on screen
+let done = progress[cur.key];         // its progress
+
+const save = () => { writeStore(STORE_KEY, exportProgress()); AutoBackup.schedule(); updateWidget(); };
+
+// Home-screen widgets (Android): hand them the Living and National HOME totals, a second after the last change.
+// newPokemon = also pick a fresh random Pokémon for each widget (done when the app opens).
+function updateWidget(newPokemon = false) {
+  const plugin = window.Capacitor?.Plugins?.ProgressWidget;
+  if (!plugin) return;
+  updateWidget.wantNew = updateWidget.wantNew || newPokemon;   // a later quick update mustn't cancel a new pick
+  clearTimeout(updateWidget.timer);
+  updateWidget.timer = setTimeout(async () => {
+    newPokemon = updateWidget.wantNew; updateWidget.wantNew = false;
+    const living = TRACKERS.find((t) => t.living && t.g.home);
+    const national = TRACKERS.find((t) => !t.living && t.g.homeAll) || TRACKERS.find((t) => !t.living && t.g.home);
+    const count = (t) => { if (!t) return [0, 0]; const ids = targetIds(t); return [gotOf(t, ids), ids.length]; };
+    const [livingGot, livingTotal] = count(living), [nationalGot, nationalTotal] = count(national);
+    const time = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    const data = { livingGot, livingTotal, nationalGot, nationalTotal, foot: `Updated ${time}` };
+    if (newPokemon) {
+      for (const [side, t] of [["living", living], ["national", national]]) {
+        const pick = t && (await widgetPokemon(t));
+        if (pick) {
+          data[side + "Img"] = pick.img; data[side + "Caption"] = pick.caption;
+          data[side + "Color"] = pick.color; data[side + "Ink"] = pick.ink;
+        }
+      }
+    }
+    plugin.update(data).catch(() => {});
+  }, newPokemon ? 0 : 1000);
+}
+
+// A random Pokémon you've caught in this dex, drawn with the sprite from a random game it appears in.
+// Returns { img: base64 PNG, caption } or null if nothing could be loaded (or nothing caught yet).
+async function widgetPokemon(t) {
+  const ids = targetIds(t).filter((id) => progress[t.key].has(id)), games = SPRITE_SETS.filter((s) => s.group !== "Any tab");
+  if (!ids.length) return null;
+  for (let tries = 0; tries < 8; tries++) {
+    const id = ids[Math.floor(Math.random() * ids.length)];
+    // A form (Alolan, Galarian...) only counts games from the generation it was introduced on.
+    const formGen = isLiv(id) ? FORM_GEN_BY_FILE.get(fileOf(id)) || 0 : isForm(id) ? FORM.get(baseId(id)).gen : 0;
+    const sets = games.filter((s) => hasSprite(s, id) && +s.group.match(/\d+/)[0] >= formGen);
+    if (!sets.length) continue;
+    const set = sets[Math.floor(Math.random() * sets.length)];
+    try {
+      const img = await new Promise((res, rej) => {
+        const im = new Image();
+        im.crossOrigin = "anonymous";
+        im.onload = () => res(im); im.onerror = rej;
+        im.src = Offline.src(id, set);
+        setTimeout(rej, 8000);
+      });
+      // Pixel sprites are scaled up by whole steps without blurring; 3D renders are scaled smoothly.
+      const S = 192, c = document.createElement("canvas");
+      c.width = c.height = S;
+      const ctx = c.getContext("2d");
+      const k = set.smooth ? S / Math.max(img.naturalWidth, img.naturalHeight)
+        : Math.max(1, Math.floor(S / Math.max(img.naturalWidth, img.naturalHeight)));
+      ctx.imageSmoothingEnabled = !!set.smooth;
+      const w = img.naturalWidth * k, h = img.naturalHeight * k;
+      ctx.drawImage(img, (S - w) / 2, (S - h) / 2, w, h);
+      // The widget takes a random one of the app's color choices for the generation this Pokémon comes from.
+      const choices = GEN_COLORS[genOf(id)], color = choices[Math.floor(Math.random() * choices.length)][1];
+      return { img: c.toDataURL("image/png").split(",")[1], caption: `#${pad(speciesOf(id))} ${nameOf(id)} · ${set.name}`,
+        color, ink: inkFor(color) };
+    } catch { /* that sprite didn't load (offline, or blocked) — try another */ }
+  }
+  return null;
+}
+const gotOf = (t, ids = targetIds(t)) => ids.filter((id) => progress[t.key].has(id)).length;
+const isComplete = (t) => { const ids = targetIds(t); return ids.length > 0 && gotOf(t, ids) === ids.length; };
+
+// ---------- elements ----------
+const $ = (id) => document.getElementById(id);
+$("formsOnRow").hidden = true;
+const tabsEl = $("tabs");
+const gameTabsEl = $("gameTabs");
+const boxesEl = $("boxes");
+const missingEl = $("missingOnly");
+const spriteSel = $("spriteSel");
+
+// Build the Sprites menu, grouped by generation.
+spriteSel.innerHTML = [...new Set(SPRITE_SETS.map((s) => s.group))].map((grp) =>
+  `<optgroup label="${grp}">${SPRITE_SETS.filter((s) => s.group === grp)
+    .map((s) => `<option value="${s.id}">${s.name}</option>`).join("")}</optgroup>`
+).join("");
+
+// ---------- rendering ----------
+function renderTabs() {
+  tabsEl.innerHTML = tabsNow().map((g) => {
+    const t = trackerFor(g.gen), ids = targetIds(t), got = gotOf(t, ids);
+    return `<button class="tab${g.gen === currentGen ? " active" : ""}${got === ids.length ? " complete" : ""}"
+      role="tab" data-gen="${g.gen}">${g.label}<small>${got}/${ids.length}</small></button>`;
+  }).join("");
+  tabsEl.querySelector(".active")?.scrollIntoView({ inline: "center", block: "nearest" });
+}
+
+function renderGameTabs() {
+  const games = dexMode === "living" ? null : GAMES[currentGen];
+  gameTabsEl.hidden = !games;
+  if (!games) { gameTabsEl.innerHTML = ""; return; }
+  gameTabsEl.innerHTML = games.map((gm) => {
+    const t = trackerByKey(`${prefixOf(dexMode)}${currentGen}:${gm.id}`);
+    return `<button class="game-tab${t === cur ? " active" : ""}${isComplete(t) ? " complete" : ""}" data-key="${t.key}">
+      <span>${gm.name}</span><small>${gotOf(t)}/${t.ids.length}</small></button>`;
+  }).join("");
+}
+
+function renderGen() {
+  const t = cur, g = t.g, set = setFor(t), BOX_SIZE = t.living ? 30 : g.boxSize;
+  $("undoBar").hidden = true;   // an undo only applies to the screen it came from
+  boxesEl.style.setProperty("--cols", t.living ? 6 : g.cols);
+  boxesEl.classList.toggle("smooth", !!set.smooth);
+  boxesEl.classList.toggle("white-bg", !!set.whiteBg);
+  spriteSel.value = set.id;
+  renderOfflineBadge();
+  // The "hide Pokémon not in this game" switch is only for Gen 1–6 tabs; game tabs already do that.
+  $("gameOnlyRow").hidden = !!t.game || !set.gameDex;
+  $("gameOnly").checked = !!gameOnly[t.key];
+  $("gameOnlyText").textContent = `Only show Pokémon in ${set.name}`;
+
+  const ids = targetIds(t), boxes = layoutBoxes(t, ids);
+  let html = "", prev = null;
+  boxes.forEach((chunk, b) => {
+    const first = chunk[0], last = chunk[chunk.length - 1];
+    const got = chunk.filter((id) => done.has(id)).length, size = chunk.length;
+    let slots = "";
+    for (let i = 0; i < BOX_SIZE; i++) {
+      const id = chunk[i];
+      if (id === undefined) { slots += `<div class="slot empty"></div>`; continue; }
+      const name = nameOf(id), num = speciesOf(id);
+      // Tag the first Pokémon of each new generation (HOME boxes already start with one).
+      const newGen = !g.home && prev !== null && genOf(prev) !== genOf(id) && secOf(prev) === secOf(id) ? genOf(id) : null;
+      prev = id;
+      slots += `<button class="slot${done.has(id) ? " done" : ""}${newGen ? " gen-start" : ""}${isForm(id) ? " form" : ""}" data-id="${id}" data-base="${baseId(id)}"
+        ${newGen ? `data-gen-label="Gen ${newGen}"` : ""} title="#${pad(num)} ${name}">
+        <img src="${Offline.src(id, set)}" data-remote="${sprite(id, set)}" alt="" loading="lazy">
+        <span class="num">#${pad(num)}${/ [♂♀]$/.test(name) ? ` ${name.slice(-1)}` : ""}</span><span class="name">${name.replace(/ [♂♀]$/, "")}</span></button>`;
+    }
+    const range = `#${pad(speciesOf(first))}–#${pad(speciesOf(last))}`;
+    html += `<section class="box${got === size ? " full" : ""}">
+      <div class="box-head">
+        <h3>Box ${chunk.num || b + 1}<span>${g.home ? `Gen ${genOf(first)} · ` : g.homeAll ? `${SECTIONS[secOf(first) - 1].label} · ` : ""}${range}</span></h3>
+        <div><span class="count">${got}/${size}</span><button class="box-all">${got === size ? "Clear" : "All"}</button></div>
+      </div>
+      <div class="grid">${slots}</div></section>`;
+  });
+  boxesEl.innerHTML = html;
+  renderBoxJump(boxes);
+  renderCounts();
+}
+
+function renderCounts() {
+  const t = cur, g = t.g, ids = targetIds(t), got = gotOf(t, ids);
+  const scope = t.game ? "Pokémon in this game" : isFiltered(t) ? `in ${setFor(t).name}` : g.home ? "new box each generation"
+    : g.homeAll ? "Gen 1–6 dexes + each game, in new boxes" : t.living ? `${g.region} only` : regionsUpTo(g);
+  const forms = ids.filter(isForm).length;
+  $("genTitle").textContent = t.game ? `Gen ${g.gen} · ${t.game.name}` : g.home ? "Pokémon HOME"
+    : g.homeAll ? "Pokémon HOME" : `Gen ${g.gen} ${t.living ? "Living" : "National"} Dex`;
+  $("genSub").textContent = `${got} / ${ids.length} done${forms ? ` (${forms} forms)` : ""} · ${scope} · ${layoutBoxes(t, ids).length} boxes of ${t.living ? 30 : g.boxSize}`;
+  $("genFill").style.width = `${ids.length ? (got / ids.length) * 100 : 0}%`;
+  const shown = SHOWN(), finished = shown.filter(isComplete).length;
+  $("overallText").textContent = `${finished} / ${shown.length} dexes complete`;
+  $("overallFill").style.width = `${(finished / shown.length) * 100}%`;
+}
+
+function updateBox(boxEl) {
+  const slots = [...boxEl.querySelectorAll(".slot[data-id]")];
+  const got = slots.filter((s) => done.has(+s.dataset.id)).length, size = slots.length;
+  boxEl.classList.toggle("full", got === size);
+  boxEl.querySelector(".count").textContent = `${got}/${size}`;
+  boxEl.querySelector(".box-all").textContent = got === size ? "Clear" : "All";
+}
+
+function afterChange(boxEl) {
+  save();
+  boxEl.classList.add("keep");   // with "Missing only" on, a box you just finished stays until you leave the screen
+  updateBox(boxEl);
+  renderCounts();
+  const ids = targetIds(cur), got = gotOf(cur, ids);
+  const tab = tabsEl.querySelector(".active");
+  tab.classList.toggle("complete", got === ids.length);
+  tab.querySelector("small").textContent = `${got}/${ids.length}`;
+  const gt = gameTabsEl.querySelector(".game-tab.active");
+  if (gt) {
+    gt.classList.toggle("complete", got === ids.length);
+    gt.querySelector("small").textContent = `${got}/${ids.length}`;
+  }
+}
+
+// ---------- generation colors ----------
+// Each generation's version colors (its games, including remakes released in that gen).
+// The first one is the default. The header, tabs and buttons use the chosen color.
+const GEN_COLORS = {
+  1: [["Red", "#d63c3c"], ["Blue", "#2f63c9"], ["Yellow", "#f2c12e"], ["Green", "#3a9d4a"]],
+  2: [["Gold", "#c9a227"], ["Silver", "#9aa5b1"], ["Crystal", "#3fb0c9"]],
+  3: [["Ruby", "#c0223b"], ["Sapphire", "#2550b8"], ["Emerald", "#1e9e63"], ["FireRed", "#e2542a"], ["LeafGreen", "#5fa832"]],
+  4: [["Diamond", "#4f86d9"], ["Pearl", "#d98fb0"], ["Platinum", "#8c9099"], ["HeartGold", "#d4a62a"], ["SoulSilver", "#a7b2bf"]],
+  5: [["Black", "#25272c"], ["White", "#f1f1f3"]],
+  6: [["X", "#1e88c8"], ["Y", "#d23c4b"], ["Omega Ruby", "#b5202e"], ["Alpha Sapphire", "#1f4fa8"]],
+  7: [["Sun", "#ef7d2d"], ["Moon", "#5a4fcf"], ["Ultra Sun", "#f05a1d"], ["Ultra Moon", "#7b3bd1"], ["Let's Go Pikachu", "#f2c12e"], ["Let's Go Eevee", "#a8703c"]],
+  8: [["Sword", "#2a9fd0"], ["Shield", "#c2185b"], ["Brilliant Diamond", "#3d7ee0"], ["Shining Pearl", "#e08fb2"], ["Legends: Arceus", "#b89a5a"]],
+  9: [["Scarlet", "#d6392f"], ["Violet", "#7b3fb8"], ["Legends: Z-A", "#2fa37a"]],
+  10: [["HOME teal", "#1fa9a4"], ["HOME navy", "#27407f"]],
+  11: [["HOME teal", "#1fa9a4"], ["HOME navy", "#27407f"]],
+};
+const COLORS_KEY = "dexBoxTracker.colors";
+let colorSettings = readStore(COLORS_KEY, { on: true, gens: {} });
+// The saved choice is a version name (e.g. "Yellow"); anything else falls back to the first one.
+const genColor = (gen) => { if (gen === 10) gen = 11;   // both HOME tabs share a color
+  return (GEN_COLORS[gen].find(([name]) => name === colorSettings.gens[gen]) || GEN_COLORS[gen][0])[1]; };
+// Light colors (Yellow, White, Silver...) need dark text on top of them.
+function inkFor(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? "#1f1d1a" : "#ffffff";
+}
+
+function applyColor() {
+  const root = document.documentElement.style;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  let c = "#d63c3c";
+  if (colorSettings.on) {
+    c = genColor(currentGen);
+    root.setProperty("--accent", c);
+    root.setProperty("--on-accent", inkFor(c));
+  } else {
+    root.removeProperty("--accent");
+    root.removeProperty("--on-accent");
+  }
+  meta.content = c;
+  // The phone's status bar sits on top of the colored header: make its clock/icons dark on light colors.
+  if (SystemBars) {
+    SystemBars.setStyle({ style: inkFor(c) === "#ffffff" ? "DARK" : "LIGHT", bar: "StatusBar" }).catch(() => {});
+  }
+}
+const SystemBars = window.Capacitor?.isNativePlatform?.()
+  ? (window.Capacitor.Plugins?.SystemBars || window.Capacitor.registerPlugin("SystemBars")) : null;
+
+function renderColorList() {
+  $("genColorsOn").checked = colorSettings.on;
+  $("colorList").classList.toggle("off", !colorSettings.on);
+  $("colorList").innerHTML = [...GENS, HOME_ALL_G].map((g) => {
+    const chosen = genColor(g.gen);
+    return `<div class="color-gen"><h4>${g.label} · ${g.region}</h4><div class="swatches">${
+      GEN_COLORS[g.gen].map(([name, hex]) =>
+        `<button class="swatch${hex === chosen ? " selected" : ""}" data-gen="${g.gen}" data-name="${name}"
+          style="--c:${hex};--ink:${inkFor(hex)}"><i></i>${name}</button>`).join("")
+    }</div></div>`;
+  }).join("");
+}
+const saveColors = () => writeStore(COLORS_KEY, colorSettings);
+
+$("genColorsOn").addEventListener("change", (e) => {
+  colorSettings.on = e.target.checked;
+  saveColors(); renderColorList(); applyColor();
+});
+$("colorList").addEventListener("click", (e) => {
+  const s = e.target.closest(".swatch");
+  if (!s) return;
+  colorSettings.gens[s.dataset.gen] = s.dataset.name;
+  saveColors(); renderColorList(); applyColor();
+});
+$("resetColors").addEventListener("click", () => {
+  colorSettings.gens = {};
+  saveColors(); renderColorList(); applyColor();
+  toast("Colors reset");
+});
+
+// Backup / Colors / Offline tabs inside the menu
+function showMenuPanel(panelId) {
+  document.querySelectorAll(".menu-tab").forEach((x) => x.classList.toggle("active", x.dataset.panel === panelId));
+  document.querySelectorAll(".menu-panel").forEach((p) => (p.hidden = p.id !== panelId));
+  if (panelId === "offlinePanel") renderOffline();
+  if (panelId === "syncPanel") SheetSync.renderPanel();
+  if (panelId === "statsPanel") renderStats();
+  if (panelId === "formsPanel") renderForms();
+  if (panelId === "backupPanel") renderAutoBackups();
+}
+document.querySelector(".menu-tabs").addEventListener("click", (e) => {
+  const b = e.target.closest(".menu-tab");
+  if (b) showMenuPanel(b.dataset.panel);
+});
+
+// ---------- offline sprites ----------
+const fmtMB = (mb) => mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : mb >= 1 ? `${Math.round(mb)} MB` : "under 1 MB";
+
+function renderOfflineBadge() {
+  const set = setFor(cur), b = $("offlineBadge"), job = Offline.job();
+  if (job?.setId === set.id) b.textContent = `⬇ ${Math.floor((job.done / job.total) * 100)}%`;
+  else if (Offline.isReady(set.id)) b.textContent = "✓ Offline";
+  else b.textContent = "⬇ Save";
+  b.classList.toggle("saved", Offline.isReady(set.id));
+}
+$("offlineBadge").addEventListener("click", () => {
+  $("backupText").value = JSON.stringify(exportProgress());
+  renderColorList();
+  $("menu").showModal();
+  showMenuPanel("offlinePanel");
+});
+
+function renderOffline() {
+  const job = Offline.job();
+  const jobEl = $("offlineJob");
+  jobEl.hidden = !job;
+  if (job) {
+    const name = SPRITE_SETS.find((s) => s.id === job.setId).name;
+    jobEl.innerHTML = `Downloading <b>${name}</b> · ${job.done} / ${job.total}${job.failed ? ` · ${job.failed} failed` : ""}
+      <div class="bar"><span style="width:${(job.done / job.total) * 100}%"></span></div>
+      <button id="cancelDownload">Stop</button>`;
+  }
+  const missing = SPRITE_SETS.filter((s) => !Offline.isReady(s.id));
+  const leftMB = missing.reduce((a, s) => a + (Offline.SIZE_MB[s.id] || 0), 0);
+  $("downloadAll").textContent = missing.length ? `Download all (about ${fmtMB(leftMB)})` : "Everything is downloaded ✓";
+  $("downloadAll").disabled = !missing.length;
+
+  $("offlineList").innerHTML = [...new Set(SPRITE_SETS.map((s) => s.group))].map((grp) =>
+    `<h4>${grp}</h4>` + SPRITE_SETS.filter((s) => s.group === grp).map((s) => {
+      const st = Offline.status(s.id), running = job?.setId === s.id, queued = Offline.queued(s.id);
+      let line = `<small>${fmtMB(Offline.SIZE_MB[s.id] || 0)}</small>`, btn = `<button data-dl="${s.id}">Download</button>`;
+      if (running) { line = `<small>Downloading… ${job.done} / ${job.total}</small>`; btn = ""; }
+      else if (queued) { line = `<small>Waiting…</small>`; btn = ""; }
+      else if (st?.ok) { line = `<small class="ok">✓ Saved · ${st.files} sprites</small>`; btn = `<button data-del="${s.id}">Delete</button>`; }
+      else if (st) { line = `<small>${st.failed} didn't download · tap to retry</small>`; btn = `<button data-dl="${s.id}">Retry</button>`; }
+      return `<div class="off-row"><div class="info">${s.name}${line}</div>${btn}</div>`;
+    }).join("")
+  ).join("");
+}
+
+$("offlinePanel").addEventListener("click", async (e) => {
+  const dl = e.target.closest("[data-dl]"), del = e.target.closest("[data-del]");
+  if (e.target.id === "cancelDownload") Offline.cancel();
+  else if (e.target.id === "downloadAll") {
+    if (confirm("Download every sprite set? This is a lot of data, so use Wi-Fi.")) Offline.downloadAll();
+  } else if (dl) Offline.download(dl.dataset.dl);
+  else if (del) {
+    const name = SPRITE_SETS.find((s) => s.id === del.dataset.del).name;
+    if (confirm(`Delete the saved ${name} sprites from this phone? You can download them again later.`)) {
+      await Offline.remove(del.dataset.del);
+      renderGen();
+    }
+  }
+});
+
+let lastReadyCurrent = null;
+Offline.onChange(() => {
+  if (!$("offlinePanel").hidden && $("menu").open) renderOffline();
+  renderOfflineBadge();
+  // When the set on screen finishes downloading, switch its pictures to the saved copies.
+  const nowReady = Offline.isReady(setFor(cur).id);
+  if (lastReadyCurrent === false && nowReady) renderGen();
+  lastReadyCurrent = nowReady;
+});
+Offline.ready.then(() => { if (Offline.native) renderGen(); });
+
+// ---------- search & jump to box ----------
+let boxOfId = new Map();   // id -> box number on the current screen
+const headerEl = document.querySelector(".top");
+const setHeaderHeight = () => document.documentElement.style.setProperty("--header-h", `${headerEl.offsetHeight}px`);
+window.addEventListener("resize", setHeaderHeight);
+
+function renderBoxJump(boxes) {
+  boxOfId = new Map();
+  let html = `<option value="">Box…</option>`;
+  boxes.forEach((chunk, b) => {
+    const num = chunk.num || b + 1;
+    for (const id of chunk) { boxOfId.set(id, num); if (!isLiv(id) && !boxOfId.has(baseId(id))) boxOfId.set(baseId(id), num); }
+    html += `<option value="${b}">Box ${num} · ${nameOf(chunk[0])} – ${nameOf(chunk[chunk.length - 1])}</option>`;
+  });
+  $("boxJump").innerHTML = html;
+}
+$("boxJump").addEventListener("change", (e) => {
+  const box = boxesEl.querySelectorAll(".box")[+e.target.value];
+  e.target.value = "";
+  if (!box) return;
+  box.classList.add("keep");   // show it even if "Missing only" is hiding finished boxes
+  setHeaderHeight();
+  box.scrollIntoView({ behavior: "smooth", block: "start" });
+});
+
+function goToPokemon(id) {
+  closeSearch();
+  const slot = boxesEl.querySelector(`.slot[data-id="${id}"]`) || boxesEl.querySelector(`.slot[data-base="${id}"]`);
+  if (!slot) return;
+  slot.closest(".box")?.classList.add("keep");
+  setHeaderHeight();
+  slot.scrollIntoView({ behavior: "smooth", block: "center" });
+  slot.classList.remove("flash");
+  void slot.offsetWidth;   // restart the animation
+  slot.classList.add("flash");
+}
+
+function runSearch() {
+  const q = $("searchInput").value.trim().toLowerCase().replace(/^#/, "");
+  const out = $("searchResults");
+  if (!q) { out.innerHTML = ""; return; }
+  const here = cur.living ? targetIds(cur) : [...new Set(targetIds(cur).map(baseId))], inHere = new Set(here);
+  const num = /^\d+$/.test(q) ? +q : null;
+  // Everything we know a name for: this screen's Pokémon first, then the rest of the Dex.
+  const pool = cur.living ? here : [...here, ...ALL_IDS.filter((id) => !inHere.has(id))];
+  const hits = [];
+  for (const id of pool) {
+    const name = nameOf(id).toLowerCase();
+    const species = speciesOf(id);
+    let score = -1;
+    if (num !== null) { if (species === num) score = id === num ? 0 : 1; }
+    else if (name.startsWith(q)) score = 0;
+    else if (name.includes(q)) score = 1;
+    if (score >= 0) hits.push({ id, score: score + (inHere.has(id) ? 0 : 10) });
+    if (hits.length > 200) break;
+  }
+  hits.sort((a, b) => a.score - b.score || speciesOf(a.id) - speciesOf(b.id));
+  const set = setFor(cur);
+  out.innerHTML = hits.slice(0, 15).map(({ id }) => {
+    const where = inHere.has(id) ? `Box ${boxOfId.get(id)}` : "not in this dex";
+    return `<button data-go="${id}" ${inHere.has(id) ? "" : "disabled"}>
+      <img src="${Offline.src(id, set)}" alt="" loading="lazy" onerror="this.onerror=null;this.src='${defaultSprite(id)}'">
+      <span>#${pad(speciesOf(id))} ${nameOf(id)} ${done.has(id) ? '<span class="done-mark">✓</span>' : ""}</span>
+      <span class="where">${where}</span></button>`;
+  }).join("") || `<button disabled>No Pokémon found</button>`;
+}
+function openSearch() {
+  $("searchBar").hidden = false;
+  $("searchInput").value = "";
+  $("searchResults").innerHTML = "";
+  setHeaderHeight();
+  $("searchInput").focus();
+}
+function closeSearch() {
+  $("searchBar").hidden = true;
+  $("searchInput").blur();
+  setHeaderHeight();
+}
+$("searchBtn").addEventListener("click", () => ($("searchBar").hidden ? openSearch() : closeSearch()));
+$("searchInput").addEventListener("input", runSearch);
+$("searchInput").addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeSearch();
+  if (e.key === "Enter") $("searchResults").querySelector("button[data-go]")?.click();
+});
+$("searchResults").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-go]");
+  if (b) goToPokemon(+b.dataset.go);
+});
+
+// ---------- National / Living switch ----------
+function renderModeSwitch() {
+  document.querySelectorAll(".mode-btn").forEach((b) => b.classList.toggle("active", b.dataset.mode === dexMode));
+  document.body.classList.toggle("living", dexMode === "living");
+  // Forms only exist on the Living Dex side.
+  if (typeof SheetSync !== "undefined") SheetSync.render();
+  // Forms now come from the LivingForm sheet, so there's no Forms setting.
+  document.querySelector('.menu-tab[data-panel="formsPanel"]').hidden = true;
+}
+$("modeSwitch").addEventListener("click", (e) => {
+  const b = e.target.closest(".mode-btn");
+  if (!b || b.dataset.mode === dexMode) return;
+  dexMode = b.dataset.mode;
+  localStorage.setItem(MODE_KEY, dexMode);
+  if (currentGen === 10 || currentGen === 11) currentGen = dexMode === "living" ? 10 : 11;
+  writeStore(TAB_KEY, currentGen);
+  renderModeSwitch();
+  showTracker(trackerFor(currentGen));
+  window.scrollTo({ top: 0 });
+});
+
+function showTracker(t) {
+  cur = t;
+  done = progress[t.key];
+  applyColor();
+  renderTabs();
+  renderGameTabs();
+  renderGen();
+}
+
+// ---------- interactions ----------
+tabsEl.addEventListener("click", (e) => {
+  const tab = e.target.closest(".tab");
+  if (!tab) return;
+  currentGen = +tab.dataset.gen;
+  writeStore(TAB_KEY, currentGen);
+  showTracker(trackerFor(currentGen));
+  window.scrollTo({ top: 0 });
+});
+
+gameTabsEl.addEventListener("click", (e) => {
+  const b = e.target.closest(".game-tab");
+  if (!b) return;
+  const t = trackerByKey(b.dataset.key);
+  gameChoice[currentGen] = t.game.id;
+  writeStore(GAME_KEY, gameChoice);
+  showTracker(t);
+});
+
+spriteSel.addEventListener("change", () => {
+  spriteChoice[cur.key] = spriteSel.value;
+  writeStore(SPRITES_KEY, spriteChoice);
+  showTracker(cur);
+});
+
+$("gameOnly").addEventListener("change", (e) => {
+  gameOnly[cur.key] = e.target.checked;
+  writeStore(GAME_ONLY_KEY, gameOnly);
+  showTracker(cur);
+});
+
+// If a picture won't load: first try it online (in case a saved copy is missing),
+// then fall back to the default sprite.
+boxesEl.addEventListener("error", (e) => {
+  const img = e.target;
+  if (img.tagName !== "IMG") return;
+  if (!img.dataset.triedRemote && img.dataset.remote && img.src !== img.dataset.remote) {
+    img.dataset.triedRemote = "1";
+    img.src = img.dataset.remote;
+    return;
+  }
+  if (img.dataset.fellBack) return;
+  img.dataset.fellBack = "1";
+  img.classList.add("fallback");
+  img.src = defaultSprite(+img.closest(".slot").dataset.id);
+}, true);
+
+boxesEl.addEventListener("click", (e) => {
+  if (Hold.fired) { Hold.fired = false; return; }   // that tap was a long press (details), not a toggle
+  const boxEl = e.target.closest(".box");
+  const slot = e.target.closest(".slot[data-id]");
+  if (slot) {
+    const id = +slot.dataset.id;
+    Undo.remember([id], `${done.has(id) ? "Unmarked" : "Caught"} ${nameOf(id)}`);
+    done.has(id) ? done.delete(id) : done.add(id);
+    slot.classList.toggle("done", done.has(id));
+    if (navigator.vibrate) navigator.vibrate(10);
+    afterChange(boxEl);
+    SheetSync.queue(cur, [id]);
+    return;
+  }
+  if (e.target.closest(".box-all")) {
+    const slots = [...boxEl.querySelectorAll(".slot[data-id]")];
+    const allDone = slots.every((s) => done.has(+s.dataset.id));
+    Undo.remember(slots.map((s) => +s.dataset.id), `${boxEl.querySelector("h3").firstChild.textContent} ${allDone ? "cleared" : "all caught"}`);
+    for (const s of slots) {
+      allDone ? done.delete(+s.dataset.id) : done.add(+s.dataset.id);
+      s.classList.toggle("done", !allDone);
+    }
+    afterChange(boxEl);
+    SheetSync.queue(cur, slots.map((s) => +s.dataset.id));
+  }
+});
+
+// ---------- undo the last tap ----------
+const Undo = {
+  last: null,
+  remember(ids, text) {
+    this.last = { tracker: cur, before: ids.map((id) => [id, done.has(id)]) };
+    $("undoText").textContent = text;
+    $("undoBar").hidden = false;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.hide(), 5000);
+  },
+  hide() { $("undoBar").hidden = true; this.last = null; },
+  run() {
+    const l = this.last;
+    this.hide();
+    if (!l || l.tracker !== cur) return;
+    const boxes = new Set();
+    for (const [id, was] of l.before) {
+      was ? done.add(id) : done.delete(id);
+      const s = boxesEl.querySelector(`.slot[data-id="${id}"]`);
+      if (s) { s.classList.toggle("done", was); boxes.add(s.closest(".box")); }
+    }
+    boxes.forEach((b) => afterChange(b));
+    SheetSync.queue(cur, l.before.map(([id]) => id));
+    toast("Undone");
+  },
+};
+$("undoBtn").addEventListener("click", () => Undo.run());
+
+// ---------- hold a Pokémon for details ----------
+const Hold = { timer: 0, fired: false, x: 0, y: 0 };
+boxesEl.addEventListener("pointerdown", (e) => {
+  const slot = e.target.closest(".slot[data-id]");
+  if (!slot) return;
+  Hold.fired = false; Hold.x = e.clientX; Hold.y = e.clientY;
+  clearTimeout(Hold.timer);
+  Hold.timer = setTimeout(() => {
+    Hold.fired = true;
+    if (navigator.vibrate) navigator.vibrate(25);
+    showDetails(+slot.dataset.id);
+  }, 450);
+});
+const cancelHold = () => clearTimeout(Hold.timer);
+boxesEl.addEventListener("pointerup", cancelHold);
+boxesEl.addEventListener("pointercancel", cancelHold);
+boxesEl.addEventListener("pointermove", (e) => {
+  if (Math.abs(e.clientX - Hold.x) > 10 || Math.abs(e.clientY - Hold.y) > 10) cancelHold();
+});
+boxesEl.addEventListener("contextmenu", (e) => { if (e.target.closest(".slot")) e.preventDefault(); });
+
+const TYPE_COLORS = { Normal: "#9fa19f", Fire: "#e62829", Water: "#2980ef", Electric: "#fac000", Grass: "#3fa129",
+  Ice: "#3dcef3", Fighting: "#ff8000", Poison: "#9141cb", Ground: "#915121", Flying: "#81b9ef", Psychic: "#ef4179",
+  Bug: "#91a119", Rock: "#afa981", Ghost: "#704170", Dragon: "#5060e1", Dark: "#624d4e", Steel: "#60a1b8", Fairy: "#ef70ef" };
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+function showDetails(id) {
+  const sp = speciesOf(id), info = DETAILS.sp[sp] || {}, base = POKEMON[sp - 1];
+  const file = String(fileOf(id)).replace(/^female\//, "");
+  const types = DETAILS.types[/^\d+$/.test(file) ? file : sp] || DETAILS.types[sp] || [];
+  const nameLink = (s) => `<button class="det-link" data-sp="${s}">${esc(POKEMON[s - 1])}</button>`;
+  let html = `<div class="det-head"><img src="${Offline.src(id, setFor(cur))}" alt="">
+    <div><small>#${pad(sp)}</small><h3>${esc(nameOf(id))}</h3>
+    <div class="det-types">${types.map((t) => `<span style="background:${TYPE_COLORS[t] || "#888"}">${t}</span>`).join("")}</div></div></div>`;
+  if (info.f) {
+    // "[Alola]"-style methods belong to that regional form; the regular one uses the untagged ones.
+    const region = { Alolan: "Alola", Galarian: "Galar", Hisuian: "Hisui", Paldean: "Paldea" }[nameOf(id).split(" ")[0]];
+    const tagged = info.e.filter((c) => region && c.includes(`[${region}]`));
+    const shown = tagged.length ? tagged : info.e.filter((c) => !/\[(Alola|Galar|Hisui|Paldea)\]/.test(c));
+    html += `<h4>Evolves from ${nameLink(info.f)}</h4><ul>${(shown.length ? shown : info.e)
+      .map((c) => `<li>${esc(c.replace(/ \[\w+\]/, ""))}</li>`).join("")}</ul>`;
+  }
+  const next = Object.entries(DETAILS.sp).filter(([, v]) => v.f === sp);
+  if (next.length) {
+    html += `<h4>Evolves into</h4>` + next.map(([s, v]) =>
+      `<div class="det-evo">${nameLink(+s)}<ul>${v.e.map((c) => `<li>${esc(c.replace(/ \[(\w+)\]/, " in $1 → regional form"))}</li>`).join("")}</ul></div>`).join("");
+  }
+  if (!info.f && !next.length) html += `<h4>Evolution</h4><p class="det-none">Doesn't evolve.</p>`;
+  if (info.d) {
+    html += `<h4>Regional Dex</h4><div class="det-dex">${info.d.map(([n, num]) => `<span>${esc(n)} <b>#${pad(num)}</b></span>`).join("")}</div>`;
+  }
+  const slug = base.toLowerCase().replace("♀", "-f").replace("♂", "-m").normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .replace(/[.':]/g, "").replace(/\s+/g, "-");
+  html += `<div class="det-links">
+    <a href="https://bulbapedia.bulbagarden.net/wiki/${encodeURIComponent(base.replace(/ /g, "_"))}_(Pok%C3%A9mon)" target="_blank" rel="noopener">Bulbapedia</a>
+    <a href="https://pokemondb.net/pokedex/${slug}" target="_blank" rel="noopener">Pokémon Database</a></div>`;
+  $("detailsBody").innerHTML = html;
+  $("details").hidden = false;
+}
+$("detailsClose").addEventListener("click", () => ($("details").hidden = true));
+$("details").addEventListener("click", (e) => {
+  if (e.target.id === "details") $("details").hidden = true;
+  const link = e.target.closest(".det-link");
+  if (link) showDetails(+link.dataset.sp);   // jump to the related Pokémon's details
+});
+
+missingEl.checked = readStore(MISSING_KEY, false);
+document.body.classList.toggle("missing-only", missingEl.checked);
+missingEl.addEventListener("change", () => {
+  document.body.classList.toggle("missing-only", missingEl.checked);
+  writeStore(MISSING_KEY, missingEl.checked);
+  boxesEl.querySelectorAll(".box.keep").forEach((b) => b.classList.remove("keep"));
+});
+
+// ---------- backup menu ----------
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => (t.hidden = true), 1800);
+}
+$("menuBtn").addEventListener("click", () => {
+  $("backupText").value = JSON.stringify(exportProgress());
+  renderColorList();
+  $("menu").showModal();
+  showMenuPanel(document.querySelector(".menu-tab.active")?.dataset.panel || "backupPanel");
+});
+$("closeMenu").addEventListener("click", () => $("menu").close());
+$("copyBtn").addEventListener("click", async () => {
+  const text = $("backupText").value;
+  try { await navigator.clipboard.writeText(text); toast("Backup code copied"); }
+  catch { $("backupText").select(); document.execCommand("copy"); toast("Backup code copied"); }
+});
+$("restoreBtn").addEventListener("click", () => {
+  try {
+    const data = JSON.parse($("backupText").value.trim());
+    if (!data || typeof data !== "object") throw 0;
+    progress = loadProgress(data);
+    save(); showTracker(cur);
+    $("menu").close();
+    toast(`Restored · ${SHOWN().filter(isComplete).length} dexes complete`);
+  } catch { toast("That code doesn't look right"); }
+});
+$("resetBtn").addEventListener("click", () => {
+  if (!confirm("Clear ALL progress? This can't be undone unless you have a backup code.")) return;
+  progress = loadProgress({});
+  save(); showTracker(cur);
+  $("menu").close();
+  toast("Progress cleared");
+});
+
+// ---------- forms setting ----------
+function renderForms() {
+  $("formsList").classList.remove("off");
+  $("formsList").innerHTML = MODE_TABS.living.map((g) => {
+    const t = trackerFor(g.gen, "living");
+    const base = Array.from({ length: g.end - (g.home ? 0 : g.start - 1) }, (_, i) => i + (g.home ? 1 : g.start));
+    const count = (mode) => withForms(t, base, mode).length - base.length;
+    const upTo = count("all"), every = count("every");
+    if (!every) return `<div class="form-row"><div class="info">${g.label}<small>No forms for these Pokémon</small></div></div>`;
+    let mode = formSettings.gens[g.gen] || "all";
+    if (mode === "new") mode = "all";   // older setting
+    const opt = (v, text) => `<option value="${v}"${mode === v ? " selected" : ""}>${text}</option>`;
+    const opts = g.home ? opt("all", `Every form (${every})`) + opt("off", "Off")
+      : opt("all", `Up to Gen ${g.gen} (${upTo})`) + opt("every", `Every form (${every})`) + opt("off", "Off");
+    const note = g.home ? "Every Pokémon's forms" : `${g.region} Pokémon's forms`;
+    return `<div class="form-row"><div class="info">${g.label}<small>${note}</small></div>
+      <select data-gen="${g.gen}">${opts}</select></div>`;
+  }).join("");
+}
+const saveForms = () => { writeStore(FORMS_KEY, formSettings); showTracker(cur); renderForms(); };
+$("formsList").addEventListener("change", (e) => {
+  if (!e.target.dataset.gen) return;
+  formSettings.gens[e.target.dataset.gen] = e.target.value;
+  saveForms();
+});
+
+// ---------- stats ----------
+function renderStats() {
+  const rows = SHOWN().map((t) => {
+    const ids = targetIds(t);
+    return { t, got: gotOf(t, ids), total: ids.length };
+  });
+  const complete = rows.filter((r) => r.total && r.got === r.total).length;
+  const marked = rows.reduce((a, r) => a + r.got, 0), slots = rows.reduce((a, r) => a + r.total, 0);
+  const bar = (got, total) => `<div class="bar"><span style="width:${total ? (got / total) * 100 : 0}%"></span></div>`;
+  const pct = (got, total) => (total ? Math.floor((got / total) * 100) : 0);
+  let html = `<div class="stats-top">
+    <div class="stat-card"><b>${complete}/${rows.length}</b><small>dexes complete</small></div>
+    <div class="stat-card"><b>${pct(marked, slots)}%</b><small>${marked.toLocaleString()} of ${slots.toLocaleString()} slots</small></div>
+  </div><h4 class="sub-head">Every dex</h4>`;
+  html += rows.map(({ t, got, total }) => {
+    const label = t.game ? `${t.g.label} · ${t.game.short}` : t.g.home ? "Pokémon HOME" : t.g.homeAll ? "Pokémon HOME" : `${t.g.label} ${t.living ? "Living" : "National"} Dex`;
+    return `<div class="stat-row${total && got === total ? " complete" : ""}"><div class="line"><span>${label}</span>
+      <span>${got} / ${total} · ${pct(got, total)}%</span></div>${bar(got, total)}</div>`;
+  }).join("");
+  // The dex on screen, split by the generation each Pokémon comes from.
+  const ids = targetIds(cur), byGen = new Map();
+  for (const id of ids) {
+    const g = genOf(id), e = byGen.get(g) || { got: 0, total: 0 };
+    e.total++; if (done.has(id)) e.got++;
+    byGen.set(g, e);
+  }
+  const curLabel = cur.game ? cur.game.name : cur.g.home ? "Pokémon HOME" : cur.g.homeAll ? "Pokémon HOME" : `${cur.g.label} ${cur.living ? "Living" : "National"} Dex`;
+  html += `<h4 class="sub-head">${curLabel} by generation</h4>`;
+  html += [...byGen].map(([g, e]) => `<div class="stat-row${e.got === e.total ? " complete" : ""}"><div class="line">
+    <span>Gen ${g} · ${GENS[g - 1].region}</span><span>${e.got} / ${e.total}</span></div>${bar(e.got, e.total)}</div>`).join("");
+  $("statsBody").innerHTML = html;
+}
+
+// ---------- automatic backups ----------
+// Every day (and again a few seconds after each change that day) the progress is written to a file
+// named backup-YYYY-MM-DD.json. On the phone it goes in Documents/DexBoxTracker so it survives
+// uninstalling the app. The 14 newest days are kept.
+const AutoBackup = (() => {
+  const FS = Offline.native ? window.Capacitor.registerPlugin("Filesystem") : null;
+  const FOLDER = "DexBoxTracker", KEEP = 14, LOCAL = "dexBoxTracker.autoBackups";
+  const DIRS = ["DOCUMENTS", "EXTERNAL"];   // public Documents; the app's own folder as a fallback
+  let dir = null, timer = null, lastText = null, lastError = null;
+  const two = (n) => String(n).padStart(2, "0");
+  const today = () => { const d = new Date(); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
+  const fileName = (day) => `backup-${day}.json`;
+
+  async function list() {
+    if (!FS) return Object.keys(readStore(LOCAL, {})).sort().reverse();
+    for (const d of dir ? [dir] : DIRS) {
+      try {
+        const r = await FS.readdir({ directory: d, path: FOLDER });
+        dir = d;
+        return r.files.map((f) => (typeof f === "string" ? f : f.name))
+          .map((n) => (n.match(/^backup-(\d{4}-\d\d-\d\d)\.json$/) || [])[1]).filter(Boolean).sort().reverse();
+      } catch {}
+    }
+    return [];
+  }
+  async function read(day) {
+    if (!FS) return readStore(LOCAL, {})[day];
+    return (await FS.readFile({ directory: dir, path: `${FOLDER}/${fileName(day)}`, encoding: "utf8" })).data;
+  }
+  async function write() {
+    const text = JSON.stringify(exportProgress()), day = today();
+    if (text === lastText) return;
+    if (!FS) {
+      const all = readStore(LOCAL, {});
+      all[day] = text;
+      for (const old of Object.keys(all).sort().reverse().slice(KEEP)) delete all[old];
+      writeStore(LOCAL, all);
+      lastText = text;
+      return;
+    }
+    for (const d of dir ? [dir] : DIRS) {
+      try {
+        await FS.writeFile({ directory: d, path: `${FOLDER}/${fileName(day)}`, data: text, encoding: "utf8", recursive: true });
+        dir = d; lastText = text; lastError = null;
+        for (const old of (await list()).slice(KEEP)) {
+          await FS.deleteFile({ directory: d, path: `${FOLDER}/${fileName(old)}` }).catch(() => {});
+        }
+        return;
+      } catch (e) { lastError = String((e && e.message) || e); }
+    }
+  }
+  const schedule = () => { clearTimeout(timer); timer = setTimeout(() => write().catch(() => {}), 3000); };
+  const where = () => (!FS ? "this browser" : dir === "DOCUMENTS" ? `Documents/${FOLDER} on your phone`
+    : `the app's own folder on your phone (${FOLDER})`);
+  return { write, schedule, list, read, where, error: () => lastError, dir: () => dir };
+})();
+
+async function renderAutoBackups() {
+  const days = await AutoBackup.list();
+  $("autoInfo").textContent = days.length
+    ? `Saved every day to ${AutoBackup.where()}. Tap Load to put one in the box above, then Restore from code.`
+    : AutoBackup.error() ? `Couldn't save a backup file: ${AutoBackup.error()}`
+    : "The first one is saved a few seconds after you open the app.";
+  $("autoList").innerHTML = days.map((d) => `<div class="off-row"><div class="info">${
+    new Date(d + "T12:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" })
+  }</div><button data-load="${d}">Load</button></div>`).join("");
+}
+$("autoList").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-load]");
+  if (!b) return;
+  try { $("backupText").value = await AutoBackup.read(b.dataset.load); toast("Loaded · tap Restore from code to use it"); }
+  catch { toast("Couldn't read that backup"); }
+});
+
+// ---------- Google Sheet sync ----------
+// Two-way sync with the "Complete" column of a Google Sheet, through the small Apps Script in
+// sheet-sync/Code.gs. Living Dex side -> LivingForm tab, National side -> NationalForm tab (each its own
+// sheet, URL and password). Taps are sent a couple of seconds later (or when you're back online);
+// then the whole column is read back, so changes made in the sheet show up here.
+function nationalRows() {
+  // NationalForm rows: header in row 1, then each National HOME section, with a "Gen" divider row
+  // between sections (same order as the app's National HOME tab).
+  const out = [];
+  let row = 2;
+  SECTIONS.forEach((sec, i) => {
+    if (i) row++;
+    for (const id of sec.ids) out.push({ row: row++, dex: id, id: sec.n * SEC + id });
+  });
+  return out;
+}
+const SYNC_SIDES = {
+  living: { store: "dexBoxTracker.sheetSync", tab: "LivingForm", name: "Living Dex",
+    rows: () => LIVING.map((e, i) => ({ row: e[5], dex: e[0], id: LIV + i + 1 })),
+    list: () => progress["L:home"], idFor: (t, id) => id },
+  national: { store: "dexBoxTracker.sheetSyncNational", tab: "NationalForm", name: "National Dex",
+    rows: nationalRows, list: () => progress.homeall,
+    idFor: (t, id) => (t.composite ? id : SECTIONS.find((s) => s.key === t.key).n * SEC + baseId(id)) },
+};
+function makeSync(side) {
+  const S = SYNC_SIDES[side];
+  let cfg = Object.assign({ url: "", key: "", pending: {}, last: 0 }, readStore(S.store, {}));
+  let busy = false, timer = null, error = "", again = false, rows = null, byId = null;
+  const on = () => !!(cfg.url && cfg.key);
+  const saveCfg = () => writeStore(S.store, cfg);
+  const pendingCount = () => Object.keys(cfg.pending).length;
+  const getRows = () => {
+    if (!rows) { rows = S.rows(); byId = new Map(rows.map((r) => [r.id, r])); }
+    return rows;
+  };
+
+  async function call(body) {
+    const payload = JSON.stringify(Object.assign({ key: cfg.key, tab: S.tab }, body));
+    let text;
+    try {
+      const r = await fetch(cfg.url, { method: "POST", body: payload, headers: { "Content-Type": "text/plain;charset=utf-8" } });
+      text = await r.text();
+    } catch (err) {
+      // Fall back to the app's own web requests (not limited by the browser's cross-site rules).
+      const H = window.Capacitor?.Plugins?.CapacitorHttp;
+      if (!H || !Offline.native) throw err;
+      const r = await H.request({ url: cfg.url, method: "POST", data: payload, headers: { "Content-Type": "text/plain;charset=utf-8" } });
+      text = typeof r.data === "string" ? r.data : JSON.stringify(r.data);
+    }
+    let res;
+    try { res = JSON.parse(text); } catch { throw new Error("That URL didn't answer like the sync script. Check the Web app URL."); }
+    if (!res.ok) throw new Error(res.error || "Sync failed");
+    return res;
+  }
+
+  function queue(t, ids) {
+    getRows();
+    const list = S.list();
+    for (const raw of ids) {
+      const id = S.idFor(t, raw), r = byId.get(id);
+      if (r) cfg.pending[r.row] = { dex: r.dex, value: list.has(id) };
+    }
+    saveCfg(); render();
+    if (on()) { clearTimeout(timer); timer = setTimeout(sync, 2000); }
+  }
+
+  async function sync() {
+    if (!on()) return;
+    if (busy) { again = true; return; }
+    if (!navigator.onLine) { error = "Offline. Your changes will sync when you're back online."; render(); return; }
+    busy = true; error = ""; render();
+    try {
+      // 1. Send changes made in the app.
+      const sent = JSON.parse(JSON.stringify(cfg.pending));
+      const changes = Object.entries(sent).map(([row, c]) => ({ row: +row, dex: c.dex, value: c.value }));
+      if (changes.length) {
+        const res = await call({ action: "write", changes });
+        for (const row of Object.keys(sent)) {
+          if (cfg.pending[row] && cfg.pending[row].value === sent[row].value) delete cfg.pending[row];
+        }
+        if (res.skipped && res.skipped.length) error = `${res.skipped.length} slot(s) didn't match the sheet and weren't saved there.`;
+      }
+      // 2. Read the sheet back (this also brings in changes made in the sheet).
+      const res = await call({ action: "read" });
+      const list = S.list();
+      let mismatch = 0, changed = false;
+      for (const r of getRows()) {
+        const cell = res.rows[r.row - 1];
+        if (!cell || Number(cell[0]) !== r.dex) { mismatch++; continue; }
+        if (cfg.pending[r.row]) continue;   // tapped again while syncing: keep the app's value
+        // 0 = caught. Read it as a number so formatted cells ("000", "0.0") still count.
+        const v = String(cell[1]).trim(), caught = v !== "" && Number(v) === 0;
+        if (caught !== list.has(r.id)) { caught ? list.add(r.id) : list.delete(r.id); changed = true; }
+      }
+      if (mismatch) error = `${mismatch} slots don't line up with the sheet (was it reorganized or updated to a new version?).`;
+      cfg.last = Date.now();
+      if (changed) {
+        save();
+        if (cur.living === (side === "living")) {
+          boxesEl.querySelectorAll(".slot[data-id]").forEach((s) => s.classList.toggle("done", done.has(+s.dataset.id)));
+          boxesEl.querySelectorAll(".box").forEach(updateBox);
+          renderTabs(); renderCounts();
+        }
+      }
+    } catch (err) {
+      error = String((err && err.message) || err);
+    }
+    busy = false; saveCfg(); render();
+    if (again || (pendingCount() && !error)) { again = false; clearTimeout(timer); timer = setTimeout(sync, 1500); }
+  }
+
+  const ago = (t) => {
+    if (!t) return "never";
+    const s = Math.round((Date.now() - t) / 1000);
+    return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : new Date(t).toLocaleString();
+  };
+  const active = () => dexMode === side;
+  function render() {
+    if (!active()) return;
+    const b = $("syncBadge");
+    b.hidden = !on();
+    b.classList.toggle("error", !!error);
+    b.textContent = busy ? "☁ …" : error ? "☁ !" : pendingCount() ? `☁ ${pendingCount()}` : "☁ ✓";
+    if (!$("syncPanel").hidden && $("menu").open) renderStatus();
+  }
+  function renderStatus() {
+    $("syncStatus").textContent = !on() ? "Not set up yet."
+      : `${busy ? "Syncing…" : `Last synced: ${ago(cfg.last)}.`}${pendingCount() ? ` ${pendingCount()} change(s) waiting to send.` : ""}${error ? ` ⚠ ${error}` : ""}`;
+    $("syncStatus").classList.toggle("error", !!error);
+  }
+  function renderPanel() {
+    $("syncWhich").textContent = `${S.name} sheet (${S.tab} tab)`;
+    $("syncUrl").value = cfg.url;
+    $("syncKey").value = cfg.key;
+    renderStatus();
+  }
+  function setup(url, key) {
+    if (url !== cfg.url) cfg.last = 0;
+    cfg.url = url; cfg.key = key; saveCfg(); sync();
+  }
+  function off() {
+    cfg = { url: "", key: "", pending: {}, last: 0 }; error = ""; saveCfg(); renderPanel(); render();
+  }
+  return { queue, sync, render, renderPanel, setup, off, on, last: () => cfg.last };
+}
+const SYNCS = { living: makeSync("living"), national: makeSync("national") };
+const SheetSync = {
+  now: () => SYNCS[dexMode],
+  queue: (t, ids) => SYNCS[t.living ? "living" : "national"].queue(t, ids),
+  render: () => { $("syncBadge").hidden = true; SYNCS[dexMode].render(); },
+  renderPanel: () => SYNCS[dexMode].renderPanel(),
+  syncAll: () => { SYNCS.living.sync(); SYNCS.national.sync(); },
+};
+$("syncSave").addEventListener("click", () => {
+  const url = $("syncUrl").value.trim(), key = $("syncKey").value;
+  if (!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(url)) { toast("Paste the Web app URL (ends in /exec)"); return; }
+  if (!key) { toast("Type the password you put in the script"); return; }
+  SheetSync.now().setup(url, key);
+});
+$("syncNow").addEventListener("click", () => SheetSync.now().sync());
+$("syncOff").addEventListener("click", () => {
+  if (!confirm("Stop syncing this side with its Google Sheet on this phone? Your progress stays in the app.")) return;
+  SheetSync.now().off();
+});
+$("syncBadge").addEventListener("click", () => {
+  $("backupText").value = JSON.stringify(exportProgress());
+  renderColorList();
+  $("menu").showModal();
+  showMenuPanel("syncPanel");
+});
+window.addEventListener("online", () => SheetSync.syncAll());
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  for (const s of Object.values(SYNCS)) if (Date.now() - s.last() > 30000) s.sync();
+});
+
+Offline.recheck();
+renderModeSwitch();
+showTracker(cur);
+SheetSync.render();
+SheetSync.syncAll();
+updateWidget(true);   // refresh the home-screen widgets on launch, with a new random Pokémon
+setTimeout(() => AutoBackup.write().catch(() => {}), 2500);
