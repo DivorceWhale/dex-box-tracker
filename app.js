@@ -112,7 +112,7 @@ function writeStore(key, value) {
 }
 // Settings that follow you between the phone app and the website (saved through the sheet script).
 const BASE_SYNCED_SETTINGS = ["dexBoxTracker.sprites", "dexBoxTracker.gameOnly", "dexBoxTracker.game",
-  "dexBoxTracker.forms", "dexBoxTracker.colors", "dexBoxTracker.missingOnly", "dexBoxTracker.catchOnly", "dexBoxTracker.genOnly", "dexBoxTracker.bestOdds", "dexBoxTracker.underLevel"];
+  "dexBoxTracker.forms", "dexBoxTracker.colors", "dexBoxTracker.missingOnly", "dexBoxTracker.catchOnly", "dexBoxTracker.genOnly", "dexBoxTracker.bestOdds", "dexBoxTracker.underLevel", "dexBoxTracker.pctMode"];
 // Box layout (4 side by side) only syncs if you turn that on (on each device that should follow it).
 const LAYOUT_KEY = "dexBoxTracker.layout", LAYOUT_SYNC_KEY = "dexBoxTracker.layoutSync";
 const syncedSettings = () => {
@@ -548,10 +548,16 @@ function renderGen() {
   boxesEl.innerHTML = html;
   if (typeof markCatchable === "function") markCatchable();
   if (typeof markGen === "function") markGen();
+  window.markBadges?.();
   renderBoxJump(boxes);
   renderCounts();
 }
 
+const PCT_KEY = "dexBoxTracker.pctMode";
+$("genPct").addEventListener("click", () => {
+  writeStore(PCT_KEY, readStore(PCT_KEY, "done") === "left" ? "done" : "left");
+  renderCounts();
+});
 function renderCounts() {
   const t = cur, g = t.g, ids = targetIds(t), got = gotOf(t, ids);
   const scope = t.game ? "Pokémon in this game" : isFiltered(t) ? `in ${setFor(t).name}` : g.home ? "new box each generation"
@@ -561,6 +567,10 @@ function renderCounts() {
     : g.homeAll ? "Pokémon HOME" : `Gen ${g.gen} ${t.living ? "Living" : "National"} Dex`;
   $("genSub").textContent = `${got} / ${ids.length} done${forms ? ` (${forms} forms)` : ""} · ${scope} · ${boxCountText(layoutBoxes(t, ids).length, t.living ? 30 : g.boxSize)}`;
   $("genFill").style.width = `${ids.length ? (got / ids.length) * 100 : 0}%`;
+  // Percentage next to the bar: tap it to switch between done and left.
+  const pctDone = ids.length ? Math.floor((got / ids.length) * 1000) / 10 : 0;
+  const left = readStore(PCT_KEY, "done") === "left";
+  $("genPct").textContent = left ? `${got === ids.length ? 0 : Math.max(0.1, Math.round((100 - pctDone) * 10) / 10)}% left` : `${pctDone}% done`;
   const shown = SHOWN(), finished = shown.filter(isComplete).length;
   $("overallText").textContent = `${finished} / ${shown.length} dexes complete`;
   $("overallFill").style.width = `${(finished / shown.length) * 100}%`;
@@ -620,6 +630,11 @@ function inkFor(hex) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? "#1f1d1a" : "#ffffff";
 }
 
+function luminance(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
 function applyColor() {
   const root = document.documentElement.style;
   const meta = document.querySelector('meta[name="theme-color"]');
@@ -633,6 +648,11 @@ function applyColor() {
     root.removeProperty("--on-accent");
   }
   meta.content = c;
+  // The progress bar under the sprites uses the tab's color too; very dark colors (Black) are lightened
+  // on the dark theme and very light ones (White) darkened on the light theme so the bar stays visible.
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches, lum = luminance(c);
+  root.setProperty("--bar-fill", dark && lum < 0.05 ? `color-mix(in srgb, ${c} 45%, #fff)`
+    : !dark && lum > 0.75 ? `color-mix(in srgb, ${c} 55%, #000)` : c);
   // The phone's status bar sits on top of the colored header: make its clock/icons dark on light colors.
   if (SystemBars) {
     SystemBars.setStyle({ style: inkFor(c) === "#ffffff" ? "DARK" : "LIGHT", bar: "StatusBar" }).catch(() => {});
@@ -1016,7 +1036,8 @@ function showDetails(id) {
   const nameLink = (s) => `<button class="det-link" data-sp="${s}">${esc(POKEMON[s - 1])}</button>`;
   let html = `<div class="det-head"><img src="${Offline.src(id, setFor(cur))}" alt="">
     <div><small>#${pad(sp)}</small><h3>${esc(nameOf(id))}</h3>
-    <div class="det-types">${types.map((t) => `<span style="background:${TYPE_COLORS[t] || "#888"}">${t}</span>`).join("")}</div></div></div>`;
+    <div class="det-types">${types.map((t) => `<span style="background:${TYPE_COLORS[t] || "#888"}">${t}</span>`).join("")}</div>${
+    window.tagsHtml ? window.tagsHtml(id) : ""}</div></div>`;
   if (info.f) {
     // "[Alola]"-style methods belong to that regional form; the regular one uses the untagged ones.
     const region = { Alolan: "Alola", Galarian: "Galar", Hisuian: "Hisui", Paldean: "Paldea" }[nameOf(id).split(" ")[0]];
@@ -1211,6 +1232,8 @@ $("details").addEventListener("click", (e) => {
   if (e.target.id === "details") $("details").hidden = true;
   const link = e.target.closest(".det-link");
   if (link) showDetails(+link.dataset.sp);   // jump to the related Pokémon's details
+  const mon = e.target.closest(".next-mon");
+  if (mon) showDetails(+mon.dataset.id);     // from the "Where to go next" list
 });
 
 // "Missing only" is remembered per tab (each dex / game tab has its own), e.g. { "homeall": true }.
@@ -1461,7 +1484,25 @@ const AutoBackup = (() => {
   const schedule = () => { clearTimeout(timer); timer = setTimeout(() => write().catch(() => {}), 3000); };
   const where = () => (!FS ? "this browser" : dir === "DOCUMENTS" ? `Documents/${FOLDER} on your phone`
     : `the app's own folder on your phone (${FOLDER})`);
-  return { write, schedule, list, read, where, error: () => lastError, dir: () => dir };
+  // A backup file you save yourself (not rotated like the daily ones). Returns where it went.
+  async function saveFile(name, text) {
+    if (!FS) {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+      a.download = name; document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      return "your Downloads";
+    }
+    for (const d of dir ? [dir] : DIRS) {
+      try {
+        await FS.writeFile({ directory: d, path: `${FOLDER}/${name}`, data: text, encoding: "utf8", recursive: true });
+        dir = d;
+        return d === "DOCUMENTS" ? `Documents/${FOLDER}` : `the app's folder (${FOLDER})`;
+      } catch (e) { lastError = String((e && e.message) || e); }
+    }
+    throw new Error(lastError || "couldn't save");
+  }
+  return { write, schedule, list, read, where, saveFile, error: () => lastError, dir: () => dir };
 })();
 
 async function renderAutoBackups() {
@@ -1761,3 +1802,126 @@ SheetSync.syncAll();
 pullSettings();
 updateWidget(true);   // refresh the home-screen widgets on launch, with a new random Pokémon
 setTimeout(() => AutoBackup.write().catch(() => {}), 2500);
+
+// ---------- backup files you save / open yourself ----------
+$("saveFileBtn").addEventListener("click", async () => {
+  const d = new Date(), two = (n) => String(n).padStart(2, "0");
+  const name = `dex-backup-${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}.json`;
+  try { toast(`Saved ${name} to ${await AutoBackup.saveFile(name, JSON.stringify(exportProgress()))}`); }
+  catch { toast("Couldn't save the backup file"); }
+});
+$("openFileBtn").addEventListener("click", () => $("openFile").click());
+$("openFile").addEventListener("change", async (e) => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  try {
+    const text = await f.text();
+    JSON.parse(text);
+    $("backupText").value = text;
+    toast("Backup loaded into the box: tap Restore from code to use it");
+  } catch { toast("That file isn't a backup"); }
+});
+
+// ---------- badges: version exclusives, trade evolutions, mythicals ----------
+const MYTHICAL = new Set(BREEDING.mythical);
+const catchKey = (id) => { const file = String(fileOf(id)).replace(/^female\//, ""); return /^\d+$/.test(file) ? file : String(speciesOf(id)); };
+// Which games count for a tab (Living tabs: that generation's games).
+const badgeGamesOf = (t) => t.living ? (g) => CATCHABLE.games[g][0] === t.g.gen && !CATCHABLE.games[g][2] : catchGamesOf(t);
+// Version indexes a Pokémon is limited to in this tab's games ("Red only"), or null.
+function exclusiveOf(id, t = cur) {
+  if (t.composite) t = trackerByKey(SECTION_KEYS[secOf(id)]);
+  const fits = t && badgeGamesOf(t);
+  if (!fits) return null;
+  const key = catchKey(id), regional = REGIONAL_FORM.test(nameOf(id));
+  const at = CATCHABLE.at[key] ? key : !regional && CATCHABLE.at[speciesOf(id)] ? String(speciesOf(id)) : null;
+  if (!at) return null;
+  const games = CATCHABLE.at[at].filter(fits), ex = (CATCHABLE.excl || {})[at] || {};
+  if (!games.length || games.some((g) => !ex[g])) return null;   // somewhere it's in every version
+  return [...new Set(games.flatMap((g) => ex[g]))];
+}
+// Evolves only by trading (Alakazam, Gengar...): every listed way is a trade (or Legends: Arceus' Linking Cord).
+function tradeOnly(id) {
+  const info = DETAILS.sp[speciesOf(id)];
+  if (!info || !info.e) return false;
+  const e = info.e.filter((c) => !/\[(Alola|Galar|Hisui|Paldea)\]/.test(c));
+  return e.length > 0 && e.every((c) => /^Trade|Linking Cord/.test(c));
+}
+// Each version's box-art Pokémon, shown as a tiny icon for "only in this version".
+const VERSION_MASCOT = { Red: 6, Blue: 9, Yellow: 25, Gold: 250, Silver: 249, Crystal: 245, Ruby: 383, Sapphire: 382, Emerald: 384,
+  FireRed: 6, LeafGreen: 3, Diamond: 483, Pearl: 484, Platinum: 487, HeartGold: 250, SoulSilver: 249, Black: 643, White: 644,
+  "Black 2": 10022, "White 2": 10023, X: 716, Y: 717, "Omega Ruby": 383, "Alpha Sapphire": 382, Sun: 791, Moon: 792,
+  "Ultra Sun": 10155, "Ultra Moon": 10156, "Let's Go Pikachu": 25, "Let's Go Eevee": 133, Sword: 888, Shield: 889 };
+function versionIcon(v) {
+  const [name, color] = CATCHABLE.versions[v], m = VERSION_MASCOT[name];
+  if (!m) return `<i style="background:${color}" title="${esc(name)}"></i>`;
+  const src = m <= 807 || m > 10000 ? `${SPRITE_BASE}versions/generation-vii/icons/${m}.png` : `${SPRITE_BASE}${m}.png`;
+  return `<img class="ver-icon${m <= 807 || m > 10000 ? "" : " full"}" src="${src}" alt="${esc(name)}" title="${esc(name)}" style="--c:${color}" loading="lazy"
+    onerror="this.replaceWith(Object.assign(document.createElement('i'),{style:'background:${color}'}))">`;
+}
+function badgesFor(id, t) {
+  const ex = exclusiveOf(id, t), trade = tradeOnly(id), myth = MYTHICAL.has(+speciesOf(id));
+  if (!ex && !trade && !myth) return "";
+  const tip = [ex && `${ex.map((v) => CATCHABLE.versions[v][0]).join(" / ")} only`, trade && "Evolves by trade", myth && "Mythical (event)"].filter(Boolean).join(" · ");
+  return `<span class="badges" title="${esc(tip)}">${ex ? ex.map(versionIcon).join("") : ""}${
+    trade ? "<b>⇄</b>" : ""}${myth ? "<b>★</b>" : ""}</span>`;
+}
+window.markBadges = () => {
+  const t = cur;
+  boxesEl.querySelectorAll(".slot[data-id]").forEach((el) => {
+    el.querySelector(".badges")?.remove();
+    const b = badgesFor(+el.dataset.id, t);
+    if (b) el.insertAdjacentHTML("beforeend", b);
+  });
+};
+window.tagsHtml = (id) => {
+  const ex = exclusiveOf(id), tags = [];
+  if (ex) tags.push(`<span>${ex.map(versionIcon).join("")}${esc(ex.map((v) => CATCHABLE.versions[v][0]).join(" / "))} only</span>`);
+  if (tradeOnly(id)) tags.push(`<span>⇄ Evolves by trade</span>`);
+  if (MYTHICAL.has(+speciesOf(id))) tags.push(`<span>★ Mythical · usually event-only</span>`);
+  return tags.length ? `<div class="det-tags">${tags.join("")}</div>` : "";
+};
+window.markBadges();
+
+// ---------- "Where to go next": missing Pokémon grouped by catch spot ----------
+function nextGames(t) {
+  if (t.living) return (g) => LOCATIONS.games[g][0] === t.g.gen && !LOCATIONS.games[g][2];
+  return t.game ? (g) => locGameMatch(t.game.id, LOCATIONS.games[g][2]) : (g) => LOCATIONS.games[g][0] === t.g.gen && !LOCATIONS.games[g][2];
+}
+$("nextBtn").addEventListener("click", async () => {
+  const t = cur;
+  $("detailsBody").innerHTML = `<h3>Where to go next</h3><p class="det-none">Loading…</p>`;
+  $("details").hidden = false;
+  try { await loadLocations(); } catch { $("detailsBody").innerHTML = `<h3>Where to go next</h3><p class="det-none">Couldn't load catch locations.</p>`; return; }
+  if (t.game && NO_LOC_DATA[t.game.id]) {
+    $("detailsBody").innerHTML = `<h3>Where to go next</h3><p class="det-none">No catch-location data for ${NO_LOC_DATA[t.game.id]} yet.</p>`;
+    return;
+  }
+  const fits = nextGames(t), groups = new Map(), nowhere = [];
+  const missing = targetIds(t).filter((id) => !done.has(id));
+  for (const id of missing) {
+    const key = catchKey(id), regional = REGIONAL_FORM.test(nameOf(id));
+    const entries = LOCATIONS.at[key] || (!regional && LOCATIONS.at[speciesOf(id)]) || [];
+    let found = false;
+    for (const [g, lines] of entries) {
+      if (!fits(g)) continue;
+      for (const l of lines) {
+        if (l[1].every(([how]) => /^Trade/.test(how))) continue;
+        const k = `${g}|${l[0]}`;
+        if (!groups.has(k)) groups.set(k, { g, place: l[0], vs: new Set(), mons: new Map() });
+        const grp = groups.get(k);
+        l[2].forEach((v) => grp.vs.add(v));
+        if (!grp.mons.has(id)) grp.mons.set(id, l[4] || "");
+        found = true;
+      }
+    }
+    if (!found) nowhere.push(id);
+  }
+  const list = [...groups.values()].sort((a, b) => b.mons.size - a.mons.size || a.place.localeCompare(b.place));
+  const chip = (id, only) => `<button class="next-mon" data-id="${id}"><img src="${Offline.src(id, setFor(t))}" alt="" loading="lazy"><span>${esc(nameOf(id))}${only ? `<small>${esc(only)}</small>` : ""}</span></button>`;
+  const multiGame = new Set(list.map((x) => x.g)).size > 1;
+  $("detailsBody").innerHTML = `<h3>Where to go next</h3><p class="det-none">${missing.length} missing · ${list.length} places, most missing first. Tap a Pokémon for details.</p>
+    <div class="det-locs next-list">${list.map((x, i) => `<details${i < 3 ? " open" : ""}><summary>${multiGame ? `<small>${esc(LOCATIONS.games[x.g][1])}</small> ` : ""}${esc(x.place)}<span>${x.mons.size}</span></summary>
+      <div class="next-mons">${[...x.mons].map(([id, only]) => chip(id, only)).join("")}</div></details>`).join("")}
+    ${nowhere.length ? `<details><summary>Can't be caught here (trade, evolve or breed)<span>${nowhere.length}</span></summary><div class="next-mons">${nowhere.map((id) => chip(id, "")).join("")}</div></details>` : ""}</div>`;
+});

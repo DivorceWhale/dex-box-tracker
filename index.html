@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#d63c3c">
   <title>Dex Box Tracker</title>
-  <link rel="stylesheet" href="style.css?v=20261209210814">
+  <link rel="stylesheet" href="style.css?v=20261209211809">
 </head>
 <body>
   <header class="top">
@@ -65,10 +65,14 @@
       <input type="checkbox" id="gameOnly">
       <span id="gameOnlyText">Only show Pokémon in this game</span>
     </label>
-    <div class="bar gen-bar"><span id="genFill"></span></div>
+    <div class="gen-bar-row">
+      <div class="bar gen-bar"><span id="genFill"></span></div>
+      <button id="genPct" class="gen-pct" title="Tap to switch between done and left"></button>
+    </div>
     <div class="jump-row">
       <label for="boxJump">Go to</label>
       <select id="boxJump"></select>
+      <button id="nextBtn" class="next-btn" title="Your missing Pokémon grouped by where to catch them">📍 Where to go</button>
     </div>
     <div id="boxes"></div>
   </main>
@@ -90,6 +94,11 @@
       <div class="menu-actions">
         <button id="copyBtn">Copy code</button>
         <button id="restoreBtn">Restore from code</button>
+      </div>
+      <div class="menu-actions">
+        <button id="saveFileBtn">Save backup file</button>
+        <button id="openFileBtn">Open backup file</button>
+        <input type="file" id="openFile" accept=".json,application/json,text/plain" hidden>
       </div>
       <h4 class="sub-head">Automatic backups</h4>
       <p id="autoInfo" class="muted-note"></p>
@@ -175,15 +184,15 @@
     </div>
   </div>
 
-  <script src="capacitor.js?v=20261209210814"></script>
-  <script src="pokemon.js?v=20261209210814"></script>
-  <script src="sprite-availability.js?v=20261209210814"></script>
-  <script src="forms.js?v=20261209210814"></script>
-  <script src="living.js?v=20261209210814"></script>
-  <script src="offline.js?v=20261209210814"></script>
-  <script src="details.js?v=20261209210814"></script>
-  <script src="catchable.js?v=20261209210814"></script>
-  <script src="breeding.js?v=20261209210814"></script>
-  <script src="app.js?v=20261209210814"></script>
+  <script src="capacitor.js?v=20261209211809"></script>
+  <script src="pokemon.js?v=20261209211809"></script>
+  <script src="sprite-availability.js?v=20261209211809"></script>
+  <script src="forms.js?v=20261209211809"></script>
+  <script src="living.js?v=20261209211809"></script>
+  <script src="offline.js?v=20261209211809"></script>
+  <script src="details.js?v=20261209211809"></script>
+  <script src="catchable.js?v=20261209211809"></script>
+  <script src="breeding.js?v=20261209211809"></script>
+  <script src="app.js?v=20261209211809"></script>
 </body>
 </html>
