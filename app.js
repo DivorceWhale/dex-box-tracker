@@ -112,7 +112,7 @@ function writeStore(key, value) {
 }
 // Settings that follow you between the phone app and the website (saved through the sheet script).
 const BASE_SYNCED_SETTINGS = ["dexBoxTracker.sprites", "dexBoxTracker.gameOnly", "dexBoxTracker.game",
-  "dexBoxTracker.forms", "dexBoxTracker.colors", "dexBoxTracker.missingOnly", "dexBoxTracker.catchOnly", "dexBoxTracker.genOnly", "dexBoxTracker.bestOdds", "dexBoxTracker.underLevel", "dexBoxTracker.pctMode"];
+  "dexBoxTracker.forms", "dexBoxTracker.colors", "dexBoxTracker.missingOnly", "dexBoxTracker.catchOnly", "dexBoxTracker.genOnly", "dexBoxTracker.bestOdds", "dexBoxTracker.underLevel", "dexBoxTracker.pctMode", "dexBoxTracker.nextBest"];
 // Box layout (4 side by side) only syncs if you turn that on (on each device that should follow it).
 const LAYOUT_KEY = "dexBoxTracker.layout", LAYOUT_SYNC_KEY = "dexBoxTracker.layoutSync";
 const syncedSettings = () => {
@@ -1885,40 +1885,56 @@ function nextGames(t) {
   if (t.living) return (g) => LOCATIONS.games[g][0] === t.g.gen && !LOCATIONS.games[g][2];
   return t.game ? (g) => locGameMatch(t.game.id, LOCATIONS.games[g][2]) : (g) => LOCATIONS.games[g][0] === t.g.gen && !LOCATIONS.games[g][2];
 }
-$("nextBtn").addEventListener("click", async () => {
-  const t = cur;
-  $("detailsBody").innerHTML = `<h3>Where to go next</h3><p class="det-none">Loading…</p>`;
-  $("details").hidden = false;
-  try { await loadLocations(); } catch { $("detailsBody").innerHTML = `<h3>Where to go next</h3><p class="det-none">Couldn't load catch locations.</p>`; return; }
+const NEXT_BEST_KEY = "dexBoxTracker.nextBest";
+$("nextBtn").addEventListener("click", () => renderNext(cur));
+$("details").addEventListener("change", (e) => {
+  if (e.target.id !== "nextBest") return;
+  writeStore(NEXT_BEST_KEY, e.target.checked);
+  renderNext(cur, true);
+});
+async function renderNext(t, keepScroll) {
+  const head = `<h3>Where to go next</h3>`;
+  if (!keepScroll) { $("detailsBody").innerHTML = `${head}<p class="det-none">Loading…</p>`; $("details").hidden = false; }
+  try { await loadLocations(); } catch { $("detailsBody").innerHTML = `${head}<p class="det-none">Couldn't load catch locations.</p>`; return; }
   if (t.game && NO_LOC_DATA[t.game.id]) {
-    $("detailsBody").innerHTML = `<h3>Where to go next</h3><p class="det-none">No catch-location data for ${NO_LOC_DATA[t.game.id]} yet.</p>`;
+    $("detailsBody").innerHTML = `${head}<p class="det-none">No catch-location data for ${NO_LOC_DATA[t.game.id]} yet.</p>`;
     return;
   }
+  const bestOnly = readStore(NEXT_BEST_KEY, false);
   const fits = nextGames(t), groups = new Map(), nowhere = [];
   const missing = targetIds(t).filter((id) => !done.has(id));
   for (const id of missing) {
     const key = catchKey(id), regional = REGIONAL_FORM.test(nameOf(id));
     const entries = LOCATIONS.at[key] || (!regional && LOCATIONS.at[speciesOf(id)]) || [];
-    let found = false;
+    // Every spot in this tab's games: [game, place, ways (not trades), version tag, its best rate]
+    const spots = [];
     for (const [g, lines] of entries) {
       if (!fits(g)) continue;
       for (const l of lines) {
-        if (l[1].every(([how]) => /^Trade/.test(how))) continue;
-        const k = `${g}|${l[0]}`;
-        if (!groups.has(k)) groups.set(k, { g, place: l[0], vs: new Set(), mons: new Map() });
-        const grp = groups.get(k);
-        l[2].forEach((v) => grp.vs.add(v));
-        if (!grp.mons.has(id)) grp.mons.set(id, l[4] || "");
-        found = true;
+        const ways = l[1].filter(([how]) => !/^Trade/.test(how));
+        if (ways.length) spots.push([g, l, ways, l[4] || "", Math.max(...ways.map((w) => w[1] || 0))]);
       }
     }
-    if (!found) nowhere.push(id);
+    if (!spots.length) { nowhere.push(id); continue; }
+    // "Best rates only": just the spot(s) with this Pokémon's highest encounter rate (gifts etc. have none: keep them all).
+    const top = Math.max(...spots.map((x) => x[4]));
+    for (const [g, l, ways, only, best] of spots) {
+      if (bestOnly && top > 0 && best < top) continue;
+      const k = `${g}|${l[0]}`;
+      if (!groups.has(k)) groups.set(k, { g, place: l[0], mons: new Map() });
+      groups.get(k).mons.set(id, { ways, only, best });
+    }
   }
   const list = [...groups.values()].sort((a, b) => b.mons.size - a.mons.size || a.place.localeCompare(b.place));
-  const chip = (id, only) => `<button class="next-mon" data-id="${id}"><img src="${Offline.src(id, setFor(t))}" alt="" loading="lazy"><span>${esc(nameOf(id))}${only ? `<small>${esc(only)}</small>` : ""}</span></button>`;
+  // How to find it there: each method with its rate ("Surfing 30%"), best first, levels in the tooltip.
+  const waysText = (ways) => [...new Map(ways.sort((a, b) => (b[1] || 0) - (a[1] || 0)).map((w) => [w[0], w])).values()]
+    .map(([how, pct]) => `<em>${esc(how)}${pct ? ` <b>${pct}%</b>` : ""}</em>`).join("");
+  const chip = (id, info) => `<button class="next-mon" data-id="${id}"><img src="${Offline.src(id, setFor(t))}" alt="" loading="lazy"><span>${esc(nameOf(id))}${
+    info ? `<span class="next-ways">${waysText(info.ways)}</span>${info.only ? `<small>${esc(info.only)}</small>` : ""}` : ""}</span></button>`;
   const multiGame = new Set(list.map((x) => x.g)).size > 1;
-  $("detailsBody").innerHTML = `<h3>Where to go next</h3><p class="det-none">${missing.length} missing · ${list.length} places, most missing first. Tap a Pokémon for details.</p>
+  $("detailsBody").innerHTML = `${head}<p class="det-none">${missing.length} missing · ${list.length} places, most missing first. Tap a Pokémon for details.</p>
+    <div class="det-best"><label class="toggle"><input type="checkbox" id="nextBest"${bestOnly ? " checked" : ""}><span>Best rates only <small>(each Pokémon only where its encounter rate is highest)</small></span></label></div>
     <div class="det-locs next-list">${list.map((x, i) => `<details${i < 3 ? " open" : ""}><summary>${multiGame ? `<small>${esc(LOCATIONS.games[x.g][1])}</small> ` : ""}${esc(x.place)}<span>${x.mons.size}</span></summary>
-      <div class="next-mons">${[...x.mons].map(([id, only]) => chip(id, only)).join("")}</div></details>`).join("")}
-    ${nowhere.length ? `<details><summary>Can't be caught here (trade, evolve or breed)<span>${nowhere.length}</span></summary><div class="next-mons">${nowhere.map((id) => chip(id, "")).join("")}</div></details>` : ""}</div>`;
-});
+      <div class="next-mons">${[...x.mons].sort((a, b) => b[1].best - a[1].best).map(([id, info]) => chip(id, info)).join("")}</div></details>`).join("")}
+    ${nowhere.length ? `<details><summary>Can't be caught here (trade, evolve or breed)<span>${nowhere.length}</span></summary><div class="next-mons">${nowhere.map((id) => chip(id, null)).join("")}</div></details>` : ""}</div>`;
+}
