@@ -1886,7 +1886,7 @@ function nextGames(t) {
   return t.game ? (g) => locGameMatch(t.game.id, LOCATIONS.games[g][2]) : (g) => LOCATIONS.games[g][0] === t.g.gen && !LOCATIONS.games[g][2];
 }
 const NEXT_BEST_KEY = "dexBoxTracker.nextBest";
-$("nextBtn").addEventListener("click", () => renderNext(cur));
+$("nextBtn").addEventListener("click", () => { nextQuery = ""; renderNext(cur); });
 $("details").addEventListener("change", (e) => {
   if (e.target.id !== "nextBest") return;
   writeStore(NEXT_BEST_KEY, e.target.checked);
@@ -1934,7 +1934,23 @@ async function renderNext(t, keepScroll) {
   const multiGame = new Set(list.map((x) => x.g)).size > 1;
   $("detailsBody").innerHTML = `${head}<p class="det-none">${missing.length} missing · ${list.length} places, most missing first. Tap a Pokémon for details.</p>
     <div class="det-best"><label class="toggle"><input type="checkbox" id="nextBest"${bestOnly ? " checked" : ""}><span>Best rates only <small>(each Pokémon only where its encounter rate is highest)</small></span></label></div>
-    <div class="det-locs next-list">${list.map((x, i) => `<details${i < 3 ? " open" : ""}><summary>${multiGame ? `<small>${esc(LOCATIONS.games[x.g][1])}</small> ` : ""}${esc(x.place)}<span>${x.mons.size}</span></summary>
+    <input type="search" id="nextSearch" class="next-search" placeholder="Search places (e.g. Route 12, Cave)" value="${esc(nextQuery)}" autocomplete="off">
+    <p id="nextNone" class="det-none" hidden>No places match.</p>
+    <div class="det-locs next-list">${list.map((x) => `<details data-place="${esc((LOCATIONS.games[x.g][1] + " " + x.place).toLowerCase())}"><summary>${multiGame ? `<small>${esc(LOCATIONS.games[x.g][1])}</small> ` : ""}${esc(x.place)}<span>${x.mons.size}</span></summary>
       <div class="next-mons">${[...x.mons].sort((a, b) => b[1].best - a[1].best).map(([id, info]) => chip(id, info)).join("")}</div></details>`).join("")}
-    ${nowhere.length ? `<details><summary>Can't be caught here (trade, evolve or breed)<span>${nowhere.length}</span></summary><div class="next-mons">${nowhere.map((id) => chip(id, null)).join("")}</div></details>` : ""}</div>`;
+    ${nowhere.length ? `<details data-place="can't be caught here trade evolve breed"><summary>Can't be caught here (trade, evolve or breed)<span>${nowhere.length}</span></summary><div class="next-mons">${nowhere.map((id) => chip(id, null)).join("")}</div></details>` : ""}</div>`;
+  filterNext();
 }
+// Location search in "Where to go next" (kept while the list is open / redrawn).
+let nextQuery = "";
+function filterNext() {
+  const q = nextQuery.trim().toLowerCase(), all = [...document.querySelectorAll(".next-list > details")];
+  let shown = 0;
+  for (const d of all) { const hit = !q || d.dataset.place.includes(q); d.hidden = !hit; if (hit) shown++; }
+  $("nextNone").hidden = shown > 0;
+}
+$("details").addEventListener("input", (e) => {
+  if (e.target.id !== "nextSearch") return;
+  nextQuery = e.target.value;
+  filterNext();
+});
