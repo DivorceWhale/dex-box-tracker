@@ -1075,7 +1075,7 @@ function loadLocations() {
   return (locationsLoading ||= new Promise((ok, fail) => {
     const s = document.createElement("script");
     // "?v=": bump when locations.js changes format (browsers cache it).
-    s.src = "locations.js?v=7"; s.onload = ok; s.onerror = () => { locationsLoading = null; fail(); };
+    s.src = "locations.js?v=9"; s.onload = ok; s.onerror = () => { locationsLoading = null; fail(); };
     document.head.appendChild(s);
   }));
 }
@@ -1107,10 +1107,10 @@ $("details").addEventListener("change", (e) => {
   const id = +e.target.dataset.id, wrap = $("detLocsWrap");
   if (wrap) wrap.innerHTML = locationsHtml(id);
 });
-const NO_LOC_DATA = { bdsp: "Brilliant Diamond/Shining Pearl", pla: "Legends: Arceus", sv: "Scarlet/Violet", za: "Legends: Z-A",
-  kitakami: "The Teal Mask", blueberry: "The Indigo Disk", megadim: "Mega Dimension" };
-// Which location-data games each game tab uses: Sword/Shield's tab covers its DLC areas too.
-const locGameMatch = (tabGame, dataGame) => dataGame === tabGame || (tabGame === "swsh" && (dataGame === "ioa" || dataGame === "ct"));
+const NO_LOC_DATA = { megadim: "Mega Dimension" };
+// Which location-data games each game tab uses: Sword/Shield's and Scarlet/Violet's tabs cover their DLC areas too.
+const locGameMatch = (tabGame, dataGame) => dataGame === tabGame || (tabGame === "swsh" && (dataGame === "ioa" || dataGame === "ct"))
+  || (tabGame === "sv" && (dataGame === "kitakami" || dataGame === "blueberry"));
 // National side: only the games of the tab you're on (Gen 1 tab → Red/Blue/Yellow; a game tab → that game).
 // Living Dex side: every game.
 // Baby Pokémon: what to breed to hatch one, and the Incense a parent must hold for the babies added
@@ -1192,7 +1192,7 @@ function locationsInner(id) {
   const sp = speciesOf(id), file = String(fileOf(id)).replace(/^female\//, "");
   const regional = REGIONAL_FORM.test(nameOf(id));
   // Cosmetic forms (Unown letters...) are caught as the regular Pokémon; regional forms have their own.
-  const entries = LOCATIONS.at[/^\d+$/.test(file) ? file : sp] || (!regional && LOCATIONS.at[sp]) || [];
+  const entries = LOCATIONS.at[file] || LOCATIONS.at[/^\d+$/.test(file) ? file : sp] || (!regional && LOCATIONS.at[sp]) || [];   // 585-summer: seasonal Deerling
   const fits = ([g]) => {
     const [gen, , gameId] = LOCATIONS.games[g];
     if (t.living) return true;
@@ -1211,9 +1211,9 @@ function locationsInner(id) {
   // (Pidgeotto at Lv 15 when Pidgey evolves at 18), so you get it early.
   const evoLv = evolveLevel(id), underOn = readStore(UNDER_KEY, false);
   // A location: [place, [[method, rate %, lowest Lv, highest Lv], ...], version indexes, best rate, "Red only" or ""]
-  const isUnder = (l) => evoLv > 0 && Math.min(...l[1].map((m) => m[2])) < evoLv;
+  const isUnder = (l) => evoLv > 0 && Math.min(...l[1].map((m) => m[2]).filter((lv) => lv > 0)) < evoLv;   // Lv 0 = not listed (Legends: Arceus)
   const anyUnder = shown.some(([, lines]) => lines.some(isUnder));
-  const multi = shown.some(([, lines]) => lines.length > 1);
+  const multi = shown.some(([, lines]) => lines.length > 1 && lines.some((l) => l[3] > 0));   // no rates listed (SV, Z-A): nothing to pick
   const box = (key, on, label) => `<label class="toggle"><input type="checkbox" id="${key}" data-id="${id}"${on ? " checked" : ""}><span>${label}</span></label>`;
   const toggles = multi || anyUnder ? `<div class="det-best">${multi ? box("bestOdds", bestOn, "Best odds only") : ""}${
     anyUnder ? box("underLevel", underOn, `Under-leveled only <small>(evolves at Lv ${evoLv})</small>`) : ""}</div>` : "";
@@ -1228,7 +1228,7 @@ function locationsInner(id) {
       `<li style="${versionBar(l[2])}"><div class="loc-head"><b>${esc(l[0])}</b>${
         l[4] ? `<span class="loc-only">${esc(l[4])}</span>` : ""}${isBest(l) && all.length > 1 ? `<span class="best-tag">★ best odds</span>` : ""}${
         isUnder(l) ? `<span class="under-tag">↓ under Lv ${evoLv}</span>` : ""}</div><ul class="loc-ways">${l[1].map(([how, pct, lo, hi, when]) =>
-        `<li><span>${esc(how)}</span>${when ? `<span class="loc-when">${whenIcon(when)} ${esc(when)}</span>` : ""}${pct ? `<span class="loc-rate">${pct}%</span>` : ""}<span class="loc-lv">Lv ${lo}${hi !== lo ? `–${hi}` : ""}</span></li>`).join("")}</ul></li>`).join("")}</ul></details>`;
+        `<li><span>${esc(how)}</span>${when ? `<span class="loc-when">${whenIcon(when)} ${esc(when)}</span>` : ""}${pct ? `<span class="loc-rate">${pct}%</span>` : ""}${lo ? `<span class="loc-lv">Lv ${lo}${hi !== lo ? `–${hi}` : ""}</span>` : ""}</li>`).join("")}</ul></li>`).join("")}</ul></details>`;
   }).join("")}</div>`;
 }
 $("detailsClose").addEventListener("click", () => ($("details").hidden = true));
@@ -1855,7 +1855,8 @@ function tradeOnly(id) {
 const VERSION_SHORT = { Red: "R", Blue: "B", Yellow: "Y", Gold: "G", Silver: "S", Crystal: "C", Ruby: "Ru", Sapphire: "Sa",
   Emerald: "E", FireRed: "FR", LeafGreen: "LG", Diamond: "D", Pearl: "P", Platinum: "Pt", HeartGold: "HG", SoulSilver: "SS",
   Black: "B", White: "W", "Black 2": "B2", "White 2": "W2", X: "X", Y: "Y", "Omega Ruby": "OR", "Alpha Sapphire": "AS",
-  Sun: "Su", Moon: "Mo", "Ultra Sun": "US", "Ultra Moon": "UM", "Let's Go Pikachu": "P", "Let's Go Eevee": "E", Sword: "Sw", Shield: "Sh" };
+  Sun: "Su", Moon: "Mo", "Ultra Sun": "US", "Ultra Moon": "UM", "Let's Go Pikachu": "P", "Let's Go Eevee": "E", Sword: "Sw", Shield: "Sh",
+  "Brilliant Diamond": "BD", "Shining Pearl": "SP", Scarlet: "S", Violet: "V" };
 function versionIcon(v) {
   const [name, color] = CATCHABLE.versions[v];
   return `<em class="ver-tag" style="--c:${color};--ink:${inkFor(color)}" title="${esc(name)}">${esc(VERSION_SHORT[name] || name)}</em>`;
