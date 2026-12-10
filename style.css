@@ -324,6 +324,9 @@ html:has(.details-back:not([hidden])), html:has(.details-back:not([hidden])) bod
 .det-link { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .det-evo { margin-bottom: 6px; font-size: .9rem; }
 .det-none { margin: 4px 0; color: var(--muted); font-size: .86rem; }
+.det-breed { display: flex; flex-direction: column; gap: 3px; margin: 8px 0 4px; padding: 8px 10px; border: 1px solid var(--line);
+  border-left: 3px solid #e0a63a; border-radius: 8px; background: var(--slot); font-size: .84rem; }
+.det-breed .det-link { font-size: inherit; }
 .det-dex { display: flex; flex-wrap: wrap; gap: 6px; }
 .det-dex span { border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; font-size: .78rem; }
 .det-links { display: flex; gap: 10px; margin-top: 18px; }

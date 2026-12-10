@@ -1092,7 +1092,44 @@ const NO_LOC_DATA = { bdsp: "Brilliant Diamond/Shining Pearl", pla: "Legends: Ar
 const locGameMatch = (tabGame, dataGame) => dataGame === tabGame || (tabGame === "swsh" && (dataGame === "ioa" || dataGame === "ct"));
 // National side: only the games of the tab you're on (Gen 1 tab → Red/Blue/Yellow; a game tab → that game).
 // Living Dex side: every game.
+// Baby Pokémon: what to breed to hatch one, and the Incense a parent must hold for the babies added
+// in Gen 3+ (Gen 3 through Sword/Shield and BDSP; Scarlet/Violet has no Incense, they hatch by default).
+const BABIES = {
+  172: [[25, 26]], 173: [[35, 36]], 174: [[39, 40]], 236: [[106, 107, 237]], 238: [[124]], 239: [[125, 466]], 240: [[126, 467]],
+  298: [[183, 184], "Sea Incense"], 360: [[202], "Lax Incense"], 406: [[315, 407], "Rose Incense"], 433: [[358], "Pure Incense"],
+  438: [[185], "Rock Incense"], 439: [[122, 866], "Odd Incense"], 440: [[113, 242], "Luck Incense"], 446: [[143], "Full Incense"],
+  447: [[448]], 458: [[226], "Wave Incense"], 848: [[849]],
+};
+const NO_BREEDING = new Set(["lgpe", "pla", "za", "megadim"]);   // games without a Day Care / picnic Eggs
+const INCENSE_SHOP = { 5: "Driftveil Market (B/W, B2/W2)", 6: "Coumarine City (X/Y) or Slateport Market (OR/AS)", 7: "Konikoni City (SM/USUM)", swsh: "the Hulbury Incense Merchant" };
+function breedHtml(id, t) {
+  const sp = speciesOf(id), baby = BABIES[sp];
+  if (!baby || isForm(id) && !isLiv(id)) return "";
+  const link = (s) => `<button class="det-link" data-sp="${s}">${esc(POKEMON[s - 1])}</button>`;
+  const list = (ps) => ps.map(link).join(" or ");
+  const [parents, incense] = baby;
+  if (t.living) {
+    return `<div class="det-breed"><b>🥚 Hatch from an Egg</b><span>Breed ${list(parents)}.</span>${incense
+      ? `<span>Gen ${sp < 400 ? 3 : 4}–8 games (incl. Sword/Shield and BDSP): one parent must hold a <b>${incense}</b>.</span><span>Scarlet/Violet: no item needed.</span>` : ""}</div>`;
+  }
+  const game = t.game && (t.game.dlc ? { ioa: "swsh", ct: "swsh", kitakami: "sv", blueberry: "sv" }[t.game.id] || t.game.id : t.game.id);
+  const gen = t.g.gen;
+  if (gen < 2 || NO_BREEDING.has(t.game?.id) || NO_BREEDING.has(game)) return "";
+  const inTab = (s) => s <= t.g.end && (!t.game || t.ids.includes(s));
+  const ps = parents.filter(inTab);
+  if (!ps.length || !inTab(sp)) return "";
+  const needs = incense && game !== "sv";
+  const shop = needs && (INCENSE_SHOP[game] || (!t.game && INCENSE_SHOP[gen]));
+  return `<div class="det-breed"><b>🥚 Hatch from an Egg</b><span>Breed ${list(ps)}${needs
+    ? ` while one parent holds a <b>${incense}</b> (without it the Egg is ${esc(POKEMON[ps[0] - 1])})` : ""}.</span>${
+    shop ? `<span>Incense sold at ${shop}.</span>` : ""}</div>`;
+}
 function locationsHtml(id) {
+  let t = cur;
+  if (t.composite) t = trackerByKey(SECTION_KEYS[secOf(id)]) || t;
+  return locationsInner(id) + breedHtml(id, t);
+}
+function locationsInner(id) {
   let t = cur;
   if (t.composite) t = trackerByKey(SECTION_KEYS[secOf(id)]) || t;   // HOME: the slot's own section
   const sp = speciesOf(id), file = String(fileOf(id)).replace(/^female\//, "");
