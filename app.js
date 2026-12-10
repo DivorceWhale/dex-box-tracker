@@ -1102,8 +1102,8 @@ const BABIES = {
 };
 const NO_BREEDING = new Set(["lgpe", "pla", "za", "megadim"]);   // games without a Day Care / picnic Eggs
 const INCENSE_SHOP = { 5: "Driftveil Market (B/W, B2/W2)", 6: "Coumarine City (X/Y) or Slateport Market (OR/AS)", 7: "Konikoni City (SM/USUM)", swsh: "the Hulbury Incense Merchant" };
-// Breeding for every Pokémon (from breeding.js), kept basic: breed it with Ditto, and
-// what the Egg hatches as. Eggs hatch as the family's lowest stage that's in the tab's games; Incense babies
+// Breeding (from breeding.js), kept basic: "breed it with Ditto", shown only on the Pokémon that hatches
+// from the Egg. Eggs hatch as the family's lowest stage that's in the tab's games; Incense babies
 // only with their Incense (Scarlet/Violet: always).
 const BR = (s) => BREEDING.sp[s - 1];
 const UNDISCOVERED = 15, DITTO = 132;
@@ -1130,12 +1130,13 @@ function breedHtml(id, t) {
   const incense = (s) => BABIES[s]?.[1];
   const sv = game === "sv";
   const parents = fam.filter((s) => !BR(s)[0].includes(UNDISCOVERED));
-  if (!parents.length) return card(["Can't be bred: it never hatches from an Egg."]);
+  if (!parents.length) return BR(sp)[2] ? "" : card(["Can't be bred: it never hatches from an Egg."]);
   // What the Egg hatches as (Manaphy's Eggs are Phione).
   const eggOk = fam.filter((s) => !incense(s) || sv || t.living ? true : false);
   let egg = sp === 490 || sp === 489 ? 489 : [...(t.living ? fam.filter((s) => !incense(s)) : eggOk)].sort((a, b) => depthOf(a) - depthOf(b))[0];
   const lines = [];
   const baby = BABIES[sp];
+  if (!baby && egg !== sp && sp !== 490) return "";   // only on the form that hatches from the Egg
   if (baby && baby[1]) {   // an Incense baby
     const ps = baby[0].filter(inTab);
     if (!ps.length) return "";
@@ -1150,7 +1151,7 @@ function breedHtml(id, t) {
   }
   const who = parents.includes(sp) ? "it" : list(parents);
   if (sp === 490) lines.push(`Breed it with Ditto: the Egg hatches as ${link(489)} (Manaphy itself can't be hatched).`);
-  else lines.push(`Breed ${who} with Ditto${egg !== sp ? `: the Egg hatches as ${link(egg)}, then evolve it` : ""}.`);
+  else lines.push(`Breed ${who} with Ditto.`);
   return card(lines);
 }
 function locationsHtml(id) {
