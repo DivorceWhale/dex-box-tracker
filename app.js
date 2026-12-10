@@ -1847,17 +1847,15 @@ function tradeOnly(id) {
   const e = info.e.filter((c) => !/\[(Alola|Galar|Hisui|Paldea)\]/.test(c));
   return e.length > 0 && e.every((c) => /^Trade|Linking Cord/.test(c));
 }
-// Each version's box-art Pokémon, shown as a tiny icon for "only in this version".
-const VERSION_MASCOT = { Red: 6, Blue: 9, Yellow: 25, Gold: 250, Silver: 249, Crystal: 245, Ruby: 383, Sapphire: 382, Emerald: 384,
-  FireRed: 6, LeafGreen: 3, Diamond: 483, Pearl: 484, Platinum: 487, HeartGold: 250, SoulSilver: 249, Black: 643, White: 644,
-  "Black 2": 10022, "White 2": 10023, X: 716, Y: 717, "Omega Ruby": 383, "Alpha Sapphire": 382, Sun: 791, Moon: 792,
-  "Ultra Sun": 10155, "Ultra Moon": 10156, "Let's Go Pikachu": 25, "Let's Go Eevee": 133, Sword: 888, Shield: 889 };
+// Each version as a small title badge ("Red", "B2", "Sword") in that version's color.
+const VERSION_SHORT = { Red: "Red", Blue: "Blue", Yellow: "Yel", Gold: "Gold", Silver: "Silv", Crystal: "Crys", Ruby: "Ruby",
+  Sapphire: "Sapph", Emerald: "Em", FireRed: "FR", LeafGreen: "LG", Diamond: "D", Pearl: "P", Platinum: "Pt", HeartGold: "HG",
+  SoulSilver: "SS", Black: "Black", White: "White", "Black 2": "B2", "White 2": "W2", X: "X", Y: "Y", "Omega Ruby": "OR",
+  "Alpha Sapphire": "AS", Sun: "Sun", Moon: "Moon", "Ultra Sun": "US", "Ultra Moon": "UM", "Let's Go Pikachu": "LGP",
+  "Let's Go Eevee": "LGE", Sword: "Sword", Shield: "Shield" };
 function versionIcon(v) {
-  const [name, color] = CATCHABLE.versions[v], m = VERSION_MASCOT[name];
-  if (!m) return `<i style="background:${color}" title="${esc(name)}"></i>`;
-  const src = m <= 807 || m > 10000 ? `${SPRITE_BASE}versions/generation-vii/icons/${m}.png` : `${SPRITE_BASE}${m}.png`;
-  return `<img class="ver-icon${m <= 807 || m > 10000 ? "" : " full"}" src="${src}" alt="${esc(name)}" title="${esc(name)}" style="--c:${color}" loading="lazy"
-    onerror="this.replaceWith(Object.assign(document.createElement('i'),{style:'background:${color}'}))">`;
+  const [name, color] = CATCHABLE.versions[v];
+  return `<em class="ver-tag" style="--c:${color};--ink:${inkFor(color)}" title="${esc(name)}">${esc(VERSION_SHORT[name] || name)}</em>`;
 }
 function badgesFor(id, t) {
   const ex = exclusiveOf(id, t), trade = tradeOnly(id), myth = MYTHICAL.has(+speciesOf(id));
@@ -1876,7 +1874,7 @@ window.markBadges = () => {
 };
 window.tagsHtml = (id) => {
   const ex = exclusiveOf(id), tags = [];
-  if (ex) tags.push(`<span>${ex.map(versionIcon).join("")}${esc(ex.map((v) => CATCHABLE.versions[v][0]).join(" / "))} only</span>`);
+  if (ex) tags.push(`<span>${ex.map((v) => `<em class="ver-tag" style="--c:${CATCHABLE.versions[v][1]};--ink:${inkFor(CATCHABLE.versions[v][1])}">${esc(CATCHABLE.versions[v][0])}</em>`).join("")} only</span>`);
   if (tradeOnly(id)) tags.push(`<span>⇄ Evolves by trade</span>`);
   if (MYTHICAL.has(+speciesOf(id))) tags.push(`<span>★ Mythical · usually event-only</span>`);
   return tags.length ? `<div class="det-tags">${tags.join("")}</div>` : "";
