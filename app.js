@@ -1848,11 +1848,10 @@ function tradeOnly(id) {
   return e.length > 0 && e.every((c) => /^Trade|Linking Cord/.test(c));
 }
 // Each version as a small title badge ("Red", "B2", "Sword") in that version's color.
-const VERSION_SHORT = { Red: "Red", Blue: "Blue", Yellow: "Yel", Gold: "Gold", Silver: "Silv", Crystal: "Crys", Ruby: "Ruby",
-  Sapphire: "Sapph", Emerald: "Em", FireRed: "FR", LeafGreen: "LG", Diamond: "D", Pearl: "P", Platinum: "Pt", HeartGold: "HG",
-  SoulSilver: "SS", Black: "Black", White: "White", "Black 2": "B2", "White 2": "W2", X: "X", Y: "Y", "Omega Ruby": "OR",
-  "Alpha Sapphire": "AS", Sun: "Sun", Moon: "Moon", "Ultra Sun": "US", "Ultra Moon": "UM", "Let's Go Pikachu": "LGP",
-  "Let's Go Eevee": "LGE", Sword: "Sword", Shield: "Shield" };
+const VERSION_SHORT = { Red: "R", Blue: "B", Yellow: "Y", Gold: "G", Silver: "S", Crystal: "C", Ruby: "Ru", Sapphire: "Sa",
+  Emerald: "E", FireRed: "FR", LeafGreen: "LG", Diamond: "D", Pearl: "P", Platinum: "Pt", HeartGold: "HG", SoulSilver: "SS",
+  Black: "B", White: "W", "Black 2": "B2", "White 2": "W2", X: "X", Y: "Y", "Omega Ruby": "OR", "Alpha Sapphire": "AS",
+  Sun: "Su", Moon: "Mo", "Ultra Sun": "US", "Ultra Moon": "UM", "Let's Go Pikachu": "P", "Let's Go Eevee": "E", Sword: "Sw", Shield: "Sh" };
 function versionIcon(v) {
   const [name, color] = CATCHABLE.versions[v];
   return `<em class="ver-tag" style="--c:${color};--ink:${inkFor(color)}" title="${esc(name)}">${esc(VERSION_SHORT[name] || name)}</em>`;
@@ -1869,7 +1868,7 @@ window.markBadges = () => {
   boxesEl.querySelectorAll(".slot[data-id]").forEach((el) => {
     el.querySelector(".badges")?.remove();
     const b = badgesFor(+el.dataset.id, t);
-    if (b) el.insertAdjacentHTML("beforeend", b);
+    if (b) (el.querySelector(".num") || el).insertAdjacentHTML("beforeend", b);   // next to "#015", off the sprite
   });
 };
 window.tagsHtml = (id) => {

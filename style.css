@@ -90,11 +90,12 @@ h2 { margin: 0; font-size: 1.25rem; }
 .next-btn { flex: none; font: inherit; font-size: .8rem; font-weight: 600; color: var(--text); background: var(--card);
   border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; cursor: pointer; white-space: nowrap; }
 /* Slot badges: version-exclusive dots, ⇄ trade evolution, ★ mythical */
-.slot .badges { position: absolute; left: 3px; top: 3px; right: 3px; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px; pointer-events: none; }
+.slot .num:has(.badges) { white-space: nowrap; overflow: hidden; max-width: 100%; }
+.slot .badges { display: inline-flex; align-items: center; gap: 1px; margin-left: 1px; vertical-align: 1px; pointer-events: none; }
 .slot .badges i { width: 7px; height: 7px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
-.slot .badges b { font-size: .6rem; line-height: 1; color: var(--muted); }
-.slot.gen-start .badges { top: 16px; }
-.ver-tag { font-style: normal; font-size: .5rem; font-weight: 800; line-height: 1; letter-spacing: .02em; padding: 2px 3px;
+.slot .badges .ver-tag { font-size: .44rem; padding: 1px; }
+.slot .badges b { font-size: .5rem; line-height: 1; color: var(--muted); }
+.ver-tag { font-style: normal; font-size: .5rem; font-weight: 800; line-height: 1; letter-spacing: 0; padding: 1px 2px;
   border-radius: 3px; background: var(--c); color: var(--ink); box-shadow: 0 0 0 1px rgba(0,0,0,.3); white-space: nowrap; }
 .det-tags .ver-tag { font-size: .68rem; padding: 2px 6px; }
 .det-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
