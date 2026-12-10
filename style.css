@@ -115,6 +115,8 @@ h2 { margin: 0; font-size: 1.25rem; }
 .next-ways { display: flex; flex-direction: column; align-items: center; margin-top: 2px; }
 .next-ways em { font-style: normal; font-size: .62rem; color: var(--muted); white-space: nowrap; }
 .next-ways b { color: var(--text); }
+.next-when { display: block; font-style: normal; font-size: .58rem; color: var(--muted); }
+.loc-when { font-size: .72rem; color: var(--muted); white-space: nowrap; }
 .next-mons { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
 .sprite-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: .85rem; color: var(--muted); }
 .sprite-row select {
