@@ -1102,32 +1102,63 @@ const BABIES = {
 };
 const NO_BREEDING = new Set(["lgpe", "pla", "za", "megadim"]);   // games without a Day Care / picnic Eggs
 const INCENSE_SHOP = { 5: "Driftveil Market (B/W, B2/W2)", 6: "Coumarine City (X/Y) or Slateport Market (OR/AS)", 7: "Konikoni City (SM/USUM)", swsh: "the Hulbury Incense Merchant" };
+// Breeding for every Pokémon (from breeding.js), kept basic: breed it with Ditto, and
+// what the Egg hatches as. Eggs hatch as the family's lowest stage that's in the tab's games; Incense babies
+// only with their Incense (Scarlet/Violet: always).
+const BR = (s) => BREEDING.sp[s - 1];
+const UNDISCOVERED = 15, DITTO = 132;
+const rootOf = (s) => { while (BR(s)[2]) s = BR(s)[2]; return s; };
+const depthOf = (s) => { let d = 0; while (BR(s)[2]) { s = BR(s)[2]; d++; } return d; };
+const FAMILY = new Map();
+BREEDING.sp.forEach((_, i) => { const r = rootOf(i + 1); if (!FAMILY.has(r)) FAMILY.set(r, []); FAMILY.get(r).push(i + 1); });
 function breedHtml(id, t) {
-  const sp = speciesOf(id), baby = BABIES[sp];
-  if (!baby || isForm(id) && !isLiv(id)) return "";
+  const sp = +speciesOf(id);
+  if (!sp || isForm(id) && !isLiv(id) || REGIONAL_FORM.test(nameOf(id)) || sp > BREEDING.sp.length) return "";
   const link = (s) => `<button class="det-link" data-sp="${s}">${esc(POKEMON[s - 1])}</button>`;
-  const list = (ps) => ps.map(link).join(" or ");
-  const [parents, incense] = baby;
-  if (t.living) {
-    return `<div class="det-breed"><b>🥚 Hatch from an Egg</b><span>Breed ${list(parents)}.</span>${incense
-      ? `<span>Gen ${sp < 400 ? 3 : 4}–8 games (incl. Sword/Shield and BDSP): one parent must hold a <b>${incense}</b>.</span><span>Scarlet/Violet: no item needed.</span>` : ""}</div>`;
+  const list = (ps) => ps.length > 1 ? `${ps.slice(0, -1).map(link).join(", ")} or ${link(ps.at(-1))}` : link(ps[0]);
+  const card = (lines) => `<div class="det-breed"><b>🥚 Breeding</b>${lines.map((l) => `<span>${l}</span>`).join("")}</div>`;
+  let game = null, gen = 9, inTab = () => true;
+  if (!t.living) {
+    game = t.game && ({ ioa: "swsh", ct: "swsh", kitakami: "sv", blueberry: "sv" }[t.game.id] || t.game.id);
+    gen = t.g.gen;
+    if (gen < 2 || NO_BREEDING.has(game)) return "";
+    inTab = (s) => s <= t.g.end && (!t.game || t.ids.includes(s));
+    if (!inTab(sp)) return "";
   }
-  const game = t.game && (t.game.dlc ? { ioa: "swsh", ct: "swsh", kitakami: "sv", blueberry: "sv" }[t.game.id] || t.game.id : t.game.id);
-  const gen = t.g.gen;
-  if (gen < 2 || NO_BREEDING.has(t.game?.id) || NO_BREEDING.has(game)) return "";
-  const inTab = (s) => s <= t.g.end && (!t.game || t.ids.includes(s));
-  const ps = parents.filter(inTab);
-  if (!ps.length || !inTab(sp)) return "";
-  const needs = incense && game !== "sv";
-  const shop = needs && (INCENSE_SHOP[game] || (!t.game && INCENSE_SHOP[gen]));
-  return `<div class="det-breed"><b>🥚 Hatch from an Egg</b><span>Breed ${list(ps)}${needs
-    ? ` while one parent holds a <b>${incense}</b> (without it the Egg is ${esc(POKEMON[ps[0] - 1])})` : ""}.</span>${
-    shop ? `<span>Incense sold at ${shop}.</span>` : ""}</div>`;
+  if (sp === DITTO) return card(["Ditto can't hatch from an Egg, but it can breed with almost any other Pokémon."]);
+  const fam = FAMILY.get(rootOf(sp)).filter(inTab);
+  const incense = (s) => BABIES[s]?.[1];
+  const sv = game === "sv";
+  const parents = fam.filter((s) => !BR(s)[0].includes(UNDISCOVERED));
+  if (!parents.length) return card(["Can't be bred: it never hatches from an Egg."]);
+  // What the Egg hatches as (Manaphy's Eggs are Phione).
+  const eggOk = fam.filter((s) => !incense(s) || sv || t.living ? true : false);
+  let egg = sp === 490 || sp === 489 ? 489 : [...(t.living ? fam.filter((s) => !incense(s)) : eggOk)].sort((a, b) => depthOf(a) - depthOf(b))[0];
+  const lines = [];
+  const baby = BABIES[sp];
+  if (baby && baby[1]) {   // an Incense baby
+    const ps = baby[0].filter(inTab);
+    if (!ps.length) return "";
+    if (t.living) {
+      lines.push(`Breed ${list(ps)} with Ditto.`, `Gen ${sp < 400 ? 3 : 4}–8 games (incl. Sword/Shield and BDSP): one parent must hold a <b>${baby[1]}</b>.`, "Scarlet/Violet: no item needed.");
+    } else {
+      const needs = !sv, shop = needs && (INCENSE_SHOP[game] || (!t.game && INCENSE_SHOP[gen]));
+      lines.push(`Breed ${list(ps)} with Ditto${needs ? ` while one parent holds a <b>${baby[1]}</b> (without it the Egg is ${esc(POKEMON[ps[0] - 1])})` : ""}.`);
+      if (shop) lines.push(`Incense sold at ${shop}.`);
+    }
+    return card(lines);
+  }
+  const who = parents.includes(sp) ? "it" : list(parents);
+  if (sp === 490) lines.push(`Breed it with Ditto: the Egg hatches as ${link(489)} (Manaphy itself can't be hatched).`);
+  else lines.push(`Breed ${who} with Ditto${egg !== sp ? `: the Egg hatches as ${link(egg)}, then evolve it` : ""}.`);
+  return card(lines);
 }
 function locationsHtml(id) {
   let t = cur;
   if (t.composite) t = trackerByKey(SECTION_KEYS[secOf(id)]) || t;
-  return breedHtml(id, t) + locationsInner(id);
+  const inner = locationsInner(id), breed = breedHtml(id, t);
+  // Babies and Pokémon with nowhere to catch them: breeding first; otherwise after the catch spots.
+  return BABIES[speciesOf(id)] || inner.startsWith('<p class="det-none"') ? breed + inner : inner + breed;
 }
 function locationsInner(id) {
   let t = cur;
