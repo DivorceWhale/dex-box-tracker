@@ -1127,7 +1127,7 @@ function breedHtml(id, t) {
 function locationsHtml(id) {
   let t = cur;
   if (t.composite) t = trackerByKey(SECTION_KEYS[secOf(id)]) || t;
-  return locationsInner(id) + breedHtml(id, t);
+  return breedHtml(id, t) + locationsInner(id);
 }
 function locationsInner(id) {
   let t = cur;

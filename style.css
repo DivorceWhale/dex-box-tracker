@@ -321,11 +321,11 @@ html:has(.details-back:not([hidden])), html:has(.details-back:not([hidden])) bod
 .details-card h4 { margin: 16px 0 6px; font-size: .9rem; }
 .details-card ul { margin: 4px 0 8px; padding-left: 20px; font-size: .86rem; }
 .details-card li { margin: 3px 0; }
-.det-link { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.det-link { background: none; border: 0; padding: 0; color: var(--text); font: inherit; font-weight: 700; text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 2px; text-underline-offset: 2px; cursor: pointer; }
 .det-evo { margin-bottom: 6px; font-size: .9rem; }
 .det-none { margin: 4px 0; color: var(--muted); font-size: .86rem; }
 .det-breed { display: flex; flex-direction: column; gap: 3px; margin: 8px 0 4px; padding: 8px 10px; border: 1px solid var(--line);
-  border-left: 3px solid #e0a63a; border-radius: 8px; background: var(--slot); font-size: .84rem; }
+  border-left: 3px solid #e0a63a; border-radius: 8px; margin-top: 0; background: var(--slot); font-size: .84rem; }
 .det-breed .det-link { font-size: inherit; }
 .det-dex { display: flex; flex-wrap: wrap; gap: 6px; }
 .det-dex span { border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; font-size: .78rem; }
