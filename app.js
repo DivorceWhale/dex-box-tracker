@@ -82,6 +82,9 @@ const LIV = 50000000;
 const isLiv = (id) => id > LIV;
 const livOf = (id) => LIVING[id - LIV - 1];          // [dex, name, file, box, slot]
 const LIVING_IDS = LIVING.map((_, i) => LIV + i + 1);
+// Living species with more than one slot (gender or form differences: Venusaur ♂/♀, Deerling seasons...).
+const LIV_MULTI = new Set(LIVING.map((e) => e[0]).filter((d, i, all) => all.indexOf(d) !== i));
+const variantClass = (id) => !isLiv(id) || isForm(id) || !LIV_MULTI.has(livOf(id)[0]) ? "" : / [♂♀]$/.test(livOf(id)[1]) ? " gender" : " variant";
 const isForm = (id) => (isLiv(id) ? +livOf(id)[2] > 10000 : baseId(id) > 10000);   // females show ♀ instead
 const speciesOf = (id) => (isLiv(id) ? livOf(id)[0] : isForm(id) ? FORM.get(baseId(id)).species : baseId(id));
 const nameOf = (id) => (isLiv(id) ? livOf(id)[1] : isForm(id) ? FORM.get(baseId(id)).name : POKEMON[baseId(id) - 1]);
@@ -529,7 +532,7 @@ function renderGen() {
       // Tag the first Pokémon of each new generation (HOME boxes already start with one).
       const newGen = !g.home && prev !== null && genOf(prev) !== genOf(id) && secOf(prev) === secOf(id) ? genOf(id) : null;
       prev = id;
-      slots += `<button class="slot${done.has(id) ? " done" : ""}${newGen ? " gen-start" : ""}${isForm(id) ? " form" : ""}" data-id="${id}" data-base="${baseId(id)}"
+      slots += `<button class="slot${done.has(id) ? " done" : ""}${newGen ? " gen-start" : ""}${isForm(id) ? " form" : ""}${variantClass(id)}" data-id="${id}" data-base="${baseId(id)}"
         ${newGen ? `data-gen-label="Gen ${newGen}"` : ""} title="#${pad(num)} ${name}">
         <img src="${Offline.src(id, set)}" data-remote="${sprite(id, set)}" alt="" loading="lazy">
         <span class="num">#${pad(num)}${/ [♂♀]$/.test(name) ? ` ${name.slice(-1)}` : ""}</span><span class="name">${name.replace(/ [♂♀]$/, "")}</span></button>`;

@@ -342,6 +342,12 @@ html:has(.details-back:not([hidden])), html:has(.details-back:not([hidden])) bod
 .slot.form .name { font-size: .58rem; line-height: 1.1; }
 .slot.form .num { color: var(--accent); font-weight: 700; }
 .slot.form .num::before { content: "◆ "; font-size: .8em; }
+.slot.gender .num, .slot.gender .name { color: #a24fd0; font-weight: 700; }    /* gender differences */
+.slot.variant .num, .slot.variant .name { color: #2b7bd0; font-weight: 700; }   /* form differences */
+@media (prefers-color-scheme: dark) {
+  .slot.gender .num, .slot.gender .name { color: #c595f0; }
+  .slot.variant .num, .slot.variant .name { color: #6fb0f2; }
+}
 
 /* Stats */
 .stats-top { display: flex; gap: 8px; margin-bottom: 12px; }
