@@ -1075,7 +1075,7 @@ function loadLocations() {
   return (locationsLoading ||= new Promise((ok, fail) => {
     const s = document.createElement("script");
     // "?v=": bump when locations.js changes format (browsers cache it).
-    s.src = "locations.js?v=9"; s.onload = ok; s.onerror = () => { locationsLoading = null; fail(); };
+    s.src = "locations.js?v=10"; s.onload = ok; s.onerror = () => { locationsLoading = null; fail(); };
     document.head.appendChild(s);
   }));
 }
@@ -1176,7 +1176,7 @@ function breedHtml(id, t) {
   return card(lines);
 }
 // "When" a catch spot works (from locations.js): time of day, season, swarm, Poké Radar, radio, slot 2...
-const whenIcon = (w) => /Night/.test(w) && !/Morning|Day/.test(w) ? "🌙" : /Morning|Day/.test(w) ? "☀️"
+const whenIcon = (w) => /^Resident/.test(w) ? "🏠" : /Night/.test(w) && !/Morning|Day/.test(w) ? "🌙" : /Morning|Day/.test(w) ? "☀️"
   : /Spring|Summer|Autumn|Winter/.test(w) ? "🍂" : /Swarm/.test(w) ? "🐝" : /Radar/.test(w) ? "📡" : /Sound/.test(w) ? "📻"
   : /slot 2/.test(w) ? "🎮" : "📅";
 function locationsHtml(id) {
