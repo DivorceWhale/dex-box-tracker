@@ -129,9 +129,8 @@ h2 { margin: 0; font-size: 1.25rem; }
 .next-mon { height: 112px; overflow: hidden; }
 .next-mon img { flex: none; }
 .next-mon > span:not(.next-ver) { flex: 1 1 auto; min-height: 0; width: 100%; overflow-y: auto; justify-content: flex-start;
-  overscroll-behavior: contain; scrollbar-width: thin; }
-.next-mon > span:not(.next-ver)::-webkit-scrollbar { width: 3px; }
-.next-mon > span:not(.next-ver)::-webkit-scrollbar-thumb { background: var(--muted); border-radius: 2px; }
+  overscroll-behavior: contain; scrollbar-width: none; }
+.next-mon > span:not(.next-ver)::-webkit-scrollbar { display: none; }
 .loc-when { font-size: .72rem; color: var(--muted); white-space: normal; min-width: 0; overflow-wrap: anywhere; }
 .next-mons { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
 .sprite-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: .85rem; color: var(--muted); }
