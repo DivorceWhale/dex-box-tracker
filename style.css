@@ -464,7 +464,10 @@ dialog .link-btn { background: none !important; border: 0 !important; color: var
 .det-best { margin: -2px 0 8px; display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .det-best small { opacity: .75; }
 .under-tag { font-size: .7rem; color: #3ddc84; white-space: nowrap; }
-.next-mon small.next-under { color: #3ddc84; font-weight: 700; }
+.next-mon.under { position: relative; }
+.next-mon .next-under { position: absolute; top: 3px; left: 3px; font-size: .55rem; font-weight: 800; line-height: 1; padding: 1px 3px;
+  border-radius: 3px; background: #3ddc84; color: #0b2a17; box-shadow: 0 0 0 1px rgba(0,0,0,.3); white-space: nowrap; }
+.next-under-flag { color: #3ddc84; font-size: .74rem; font-weight: 700; white-space: nowrap; }
 .loc-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .loc-head b { font-size: .84rem; margin-right: auto; }
 .loc-only { font-size: .68rem; padding: 1px 6px; border-radius: 6px; background: color-mix(in srgb, var(--text) 12%, transparent); }

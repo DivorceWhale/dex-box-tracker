@@ -1892,11 +1892,11 @@ function nextGames(t) {
   if (t.living) return (g) => LOCATIONS.games[g][0] === t.g.gen && !LOCATIONS.games[g][2];
   return t.game ? (g) => locGameMatch(t.game.id, LOCATIONS.games[g][2]) : (g) => LOCATIONS.games[g][0] === t.g.gen && !LOCATIONS.games[g][2];
 }
-const NEXT_BEST_KEY = "dexBoxTracker.nextBest";
+const NEXT_BEST_KEY = "dexBoxTracker.nextBest", NEXT_UNDER_KEY = "dexBoxTracker.nextUnder";
 $("nextBtn").addEventListener("click", () => { nextQuery = ""; renderNext(cur); });
 $("details").addEventListener("change", (e) => {
-  if (e.target.id !== "nextBest") return;
-  writeStore(NEXT_BEST_KEY, e.target.checked);
+  if (e.target.id !== "nextBest" && e.target.id !== "nextUnder") return;
+  writeStore(e.target.id === "nextBest" ? NEXT_BEST_KEY : NEXT_UNDER_KEY, e.target.checked);
   renderNext(cur, true);
 });
 async function renderNext(t, keepScroll) {
@@ -1907,7 +1907,7 @@ async function renderNext(t, keepScroll) {
     $("detailsBody").innerHTML = `${head}<p class="det-none">No catch-location data for ${NO_LOC_DATA[t.game.id]} yet.</p>`;
     return;
   }
-  const bestOnly = readStore(NEXT_BEST_KEY, false);
+  const bestOnly = readStore(NEXT_BEST_KEY, false), underOnly = readStore(NEXT_UNDER_KEY, false);
   const fits = nextGames(t), groups = new Map(), nowhere = [];
   const missing = targetIds(t).filter((id) => !done.has(id));
   for (const id of missing) {
@@ -1929,6 +1929,7 @@ async function renderNext(t, keepScroll) {
     const top = Math.max(...spots.map((x) => x[4]));
     for (const [g, l, ways, only, best] of spots) {
       if (bestOnly && top > 0 && best < top) continue;
+      if (underOnly && !underOf(ways)) continue;
       const k = `${g}|${l[0]}`;
       if (!groups.has(k)) groups.set(k, { g, place: l[0], mons: new Map() });
       groups.get(k).mons.set(id, { ways, only, best, vs: l[2], under: underOf(ways), evoLv });
@@ -1940,18 +1941,21 @@ async function renderNext(t, keepScroll) {
     .map(([how, pct, , , when]) => `<em>${esc(how)}${pct ? ` <b>${pct}%</b>` : ""}${when ? `<i class="next-when">${whenIcon(when)} ${esc(when)}</i>` : ""}</em>`).join("");
   // Version-exclusive spots: the game's icon in the card's top-right corner and the card tinted its color.
   const onlyVs = (info) => info && info.only && / only$/.test(info.only) && info.vs && info.vs.length ? info.vs : null;
-  const chip = (id, info, vs = onlyVs(info)) => `<button class="next-mon${vs ? " only" : ""}" data-id="${id}"${vs ? ` title="${esc(info.only)}" style="--oc:${LOCATIONS.versions[vs[0]][1]}"` : ""}>${
+  const chip = (id, info, vs = onlyVs(info)) => `<button class="next-mon${vs ? " only" : ""}${info && info.under ? " under" : ""}" data-id="${id}"${vs ? ` title="${esc(info.only)}" style="--oc:${LOCATIONS.versions[vs[0]][1]}"` : ""}>${
     vs ? `<span class="next-ver">${vs.map((v) => { const [name, c] = LOCATIONS.versions[v];
-      return `<em class="ver-tag" style="--c:${c};--ink:${inkFor(c)}">${esc(VERSION_SHORT[name] || name)}</em>`; }).join("")}</span>` : ""}<img src="${Offline.src(id, setFor(t))}" alt="" loading="lazy"><span>${esc(nameOf(id))}${
-    info ? `<span class="next-ways">${waysText(info.ways)}</span>${info.under ? `<small class="next-under" title="Evolves at Lv ${info.evoLv}">↓ Lv ${info.under}</small>` : ""}${info.only && !onlyVs(info) ? `<small>${esc(info.only)}</small>` : ""}` : ""}</span></button>`;
+      return `<em class="ver-tag" style="--c:${c};--ink:${inkFor(c)}">${esc(VERSION_SHORT[name] || name)}</em>`; }).join("")}</span>` : ""}${
+    info && info.under ? `<b class="next-under" title="Found below the level it evolves at (Lv ${info.evoLv})">↓ Lv ${info.under}</b>` : ""}<img src="${Offline.src(id, setFor(t))}" alt="" loading="lazy"><span>${esc(nameOf(id))}${
+    info ? `<span class="next-ways">${waysText(info.ways)}</span>${info.only && !onlyVs(info) ? `<small>${esc(info.only)}</small>` : ""}` : ""}</span></button>`;
   const multiGame = new Set(list.map((x) => x.g)).size > 1;
   $("detailsBody").innerHTML = `${head}<p class="det-none">${missing.length} missing · ${list.length} places, most missing first. Tap a Pokémon for details.</p>
-    <div class="det-best"><label class="toggle"><input type="checkbox" id="nextBest"${bestOnly ? " checked" : ""}><span>Best rates only <small>(each Pokémon only where its encounter rate is highest)</small></span></label></div>
+    <div class="det-best"><label class="toggle"><input type="checkbox" id="nextBest"${bestOnly ? " checked" : ""}><span>Best rates only <small>(each Pokémon only where its encounter rate is highest)</small></span></label>
+    <label class="toggle"><input type="checkbox" id="nextUnder"${underOnly ? " checked" : ""}><span>Under-leveled only <small>(evolved Pokémon found below the level they evolve at)</small></span></label></div>
     <input type="search" id="nextSearch" class="next-search" placeholder="Search places (e.g. Route 12, Cave)" value="${esc(nextQuery)}" autocomplete="off">
     <p id="nextNone" class="det-none" hidden>No places match.</p>
-    <div class="det-locs next-list">${list.map((x) => `<details data-key="${esc(x.g + "|" + x.place)}" data-place="${esc((LOCATIONS.games[x.g][1] + " " + x.place).toLowerCase())}"><summary>${multiGame ? `<small>${esc(LOCATIONS.games[x.g][1])}</small> ` : ""}${esc(x.place)}<span>${x.mons.size}</span></summary>
+    <div class="det-locs next-list">${list.map((x) => `<details data-key="${esc(x.g + "|" + x.place)}" data-place="${esc((LOCATIONS.games[x.g][1] + " " + x.place).toLowerCase())}"><summary>${multiGame ? `<small>${esc(LOCATIONS.games[x.g][1])}</small> ` : ""}${esc(x.place)}${(() => { const n = [...x.mons.values()].filter((m) => m.under).length;
+      return n ? `<b class="next-under-flag" title="${n} under-leveled">↓ ${n}</b>` : ""; })()}<span>${x.mons.size}</span></summary>
       <div class="next-mons">${[...x.mons].sort((a, b) => b[1].best - a[1].best).map(([id, info]) => chip(id, info)).join("")}</div></details>`).join("")}
-    ${nowhere.length ? `<details data-place="can't be caught here trade evolve breed"><summary>Can't be caught here (trade, evolve or breed)<span>${nowhere.length}</span></summary><div class="next-mons">${nowhere.map((id) => chip(id, null)).join("")}</div></details>` : ""}</div>`;
+    ${nowhere.length && !underOnly ? `<details data-place="can't be caught here trade evolve breed"><summary>Can't be caught here (trade, evolve or breed)<span>${nowhere.length}</span></summary><div class="next-mons">${nowhere.map((id) => chip(id, null)).join("")}</div></details>` : ""}</div>`;
   filterNext();
   if (nextFocus) {   // opened from a catch spot: show that place open, or say there's nothing left there
     const f = nextFocus; nextFocus = null;
