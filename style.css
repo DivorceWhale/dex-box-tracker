@@ -467,6 +467,10 @@ dialog .link-btn { background: none !important; border: 0 !important; color: var
 .loc-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .loc-head b { font-size: .84rem; margin-right: auto; }
 .loc-only { font-size: .68rem; padding: 1px 6px; border-radius: 6px; background: color-mix(in srgb, var(--text) 12%, transparent); }
+.loc-only.colored { display: inline-flex; align-items: center; gap: 3px; font-weight: 600; background: none; padding: 0; }
+.loc-only .ver-tag { font-size: .68rem; padding: 1px 6px; }
+.next-mon .loc-only { font-size: .6rem; margin-top: 2px; justify-content: center; }
+.next-mon .loc-only .ver-tag { font-size: .6rem; padding: 0 4px; }
 .best-tag { font-size: .7rem; font-weight: 700; color: var(--accent); white-space: nowrap; }
 .det-locs .loc-ways { margin: 4px 0 0; padding: 0; list-style: none; }
 .det-locs .loc-ways li { display: flex; gap: 8px; align-items: baseline; margin: 2px 0; padding: 0; background: none; font-size: .78rem; }
