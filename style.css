@@ -472,7 +472,8 @@ dialog .link-btn { background: none !important; border: 0 !important; color: var
 .det-best { margin: -2px 0 8px; display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .det-best small { opacity: .75; }
 .under-tag { font-size: .7rem; color: #3ddc84; white-space: nowrap; }
-.next-mon.under { position: relative; }
+.next-mon.under, .next-mon.low { position: relative; }
+.next-mon .next-under.elsewhere { background: transparent; color: #3ddc84; box-shadow: inset 0 0 0 1px #3ddc84; }
 .next-mon .next-under { position: absolute; top: 3px; left: 3px; font-size: .55rem; font-weight: 800; line-height: 1; padding: 1px 3px;
   border-radius: 3px; background: #3ddc84; color: #0b2a17; box-shadow: 0 0 0 1px rgba(0,0,0,.3); white-space: nowrap; }
 .next-under-flag { color: #3ddc84; font-size: .74rem; font-weight: 700; white-space: nowrap; }

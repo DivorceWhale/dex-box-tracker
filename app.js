@@ -1945,6 +1945,9 @@ async function renderNext(t, keepScroll) {
     if (!spots.length) { nowhere.push(id); continue; }
     const evoLv = evolveLevel(id);   // found below the level it evolves at → "↓ Lv 15"
     const underOf = (ways) => { const lv = ways.map((w) => w[2]).filter((x) => x > 0); const m = lv.length ? Math.min(...lv) : 0; return evoLv && m && m < evoLv ? m : 0; };
+    // Lowest under-leveled spot anywhere in this tab's games, so cards elsewhere can point to it.
+    let low = null;
+    for (const [g, l, ways] of spots) { const u = underOf(ways); if (u && (!low || u < low.lv)) low = { lv: u, place: l[0], g }; }
     // "Best rates only": just the spot(s) with this Pokémon's highest encounter rate (gifts etc. have none: keep them all).
     const top = Math.max(...spots.map((x) => x[4]));
     for (const [g, l, ways, only, best] of spots) {
@@ -1952,7 +1955,7 @@ async function renderNext(t, keepScroll) {
       if (underOnly && !underOf(ways)) continue;
       const k = `${g}|${l[0]}`;
       if (!groups.has(k)) groups.set(k, { g, place: l[0], mons: new Map() });
-      groups.get(k).mons.set(id, { ways, only, best, vs: l[2], under: underOf(ways), evoLv });
+      groups.get(k).mons.set(id, { ways, only, best, vs: l[2], under: underOf(ways), evoLv, low });
     }
   }
   const list = [...groups.values()].sort((a, b) => b.mons.size - a.mons.size || a.place.localeCompare(b.place));
@@ -1961,10 +1964,11 @@ async function renderNext(t, keepScroll) {
     .map(([how, pct, , , when]) => `<em>${esc(how)}${pct ? ` <b>${pct}%</b>` : ""}${when ? `<i class="next-when">${whenIcon(when)} ${esc(when)}</i>` : ""}</em>`).join("");
   // Version-exclusive spots: the game's icon in the card's top-right corner and the card tinted its color.
   const onlyVs = (info) => info && info.only && / only$/.test(info.only) && info.vs && info.vs.length ? info.vs : null;
-  const chip = (id, info, vs = onlyVs(info)) => `<button class="next-mon${vs ? " only" : ""}${info && info.under ? " under" : ""}" data-id="${id}"${vs ? ` title="${esc(info.only)}" style="--oc:${LOCATIONS.versions[vs[0]][1]}"` : ""}>${
+  const chip = (id, info, vs = onlyVs(info)) => `<button class="next-mon${vs ? " only" : ""}${info && info.under ? " under" : info && info.low ? " low" : ""}" data-id="${id}"${vs ? ` title="${esc(info.only)}" style="--oc:${LOCATIONS.versions[vs[0]][1]}"` : ""}>${
     vs ? `<span class="next-ver">${vs.map((v) => { const [name, c] = LOCATIONS.versions[v];
       return `<em class="ver-tag" style="--c:${c};--ink:${inkFor(c)}">${esc(VERSION_SHORT[name] || name)}</em>`; }).join("")}</span>` : ""}${
-    info && info.under ? `<b class="next-under" title="Found below the level it evolves at (Lv ${info.evoLv})">↓ Lv ${info.under}</b>` : ""}<img src="${Offline.src(id, setFor(t))}" alt="" loading="lazy"><span>${esc(nameOf(id))}${
+    info && info.under ? `<b class="next-under" title="Found below the level it evolves at (Lv ${info.evoLv})">↓ Lv ${info.under}</b>`
+    : info && info.low ? `<b class="next-under elsewhere" title="Can be caught under-leveled elsewhere: Lv ${info.low.lv} at ${esc(info.low.place)}${multiGame ? ` (${esc(LOCATIONS.games[info.low.g][1])})` : ""}, evolves at Lv ${info.evoLv}">↓ elsewhere</b>` : ""}<img src="${Offline.src(id, setFor(t))}" alt="" loading="lazy"><span>${esc(nameOf(id))}${
     info ? `<span class="next-ways">${waysText(info.ways)}</span>${info.only && !onlyVs(info) ? `<small>${esc(info.only)}</small>` : ""}` : ""}</span></button>`;
   const multiGame = new Set(list.map((x) => x.g)).size > 1;
   $("detailsBody").innerHTML = `${head}<p class="det-none">${missing.length} missing · ${list.length} places, most missing first. Tap a Pokémon for details.</p>
