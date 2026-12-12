@@ -1864,18 +1864,38 @@ function versionIcon(v) {
   return `<em class="ver-tag" style="--c:${color};--ink:${inkFor(color)}" title="${esc(name)}">${esc(VERSION_SHORT[name] || name)}</em>`;
 }
 function badgesFor(id, t) {
-  const ex = exclusiveOf(id, t), trade = tradeOnly(id), myth = MYTHICAL.has(+speciesOf(id));
-  if (!ex && !trade && !myth) return "";
-  const tip = [ex && `${ex.map((v) => CATCHABLE.versions[v][0]).join(" / ")} only`, trade && "Evolves by trade", myth && "Mythical (event)"].filter(Boolean).join(" · ");
-  return `<span class="badges" title="${esc(tip)}">${ex ? ex.map(versionIcon).join("") : ""}${
-    trade ? "<b>⇄</b>" : ""}${myth ? "<b>★</b>" : ""}</span>`;
+  const trade = tradeOnly(id), myth = MYTHICAL.has(+speciesOf(id));
+  if (!trade && !myth) return "";
+  const tip = [trade && "Evolves by trade", myth && "Mythical (event)"].filter(Boolean).join(" · ");
+  return `<span class="badges" title="${esc(tip)}">${trade ? "<b>⇄</b>" : ""}${myth ? "<b>★</b>" : ""}</span>`;
+}
+// Lowest level it's caught at in this tab's games, if that's below the level it evolves at (else 0).
+function underLevelOf(id, t = cur) {
+  if (t.composite) t = trackerByKey(SECTION_KEYS[secOf(id)]);
+  const fits = t && badgeGamesOf(t), lvl = evolveLevel(id);
+  if (!fits || !lvl) return 0;
+  const key = catchKey(id), regional = REGIONAL_FORM.test(nameOf(id)), all = CATCHABLE.minlv || {};
+  const m = all[key] || (!regional && all[speciesOf(id)]) || {};
+  const lows = Object.entries(m).filter(([g]) => fits(+g)).map(([, v]) => v);
+  const low = lows.length ? Math.min(...lows) : 0;
+  return low && low < lvl ? low : 0;
 }
 window.markBadges = () => {
   const t = cur;
   boxesEl.querySelectorAll(".slot[data-id]").forEach((el) => {
-    el.querySelector(".badges")?.remove();
-    const b = badgesFor(+el.dataset.id, t);
+    el.querySelectorAll(".badges, .slot-ver, .slot-under").forEach((x) => x.remove());
+    el.classList.remove("excl", "under"); el.style.removeProperty("--oc");
+    const id = +el.dataset.id, b = badgesFor(id, t);
     if (b) (el.querySelector(".num") || el).insertAdjacentHTML("beforeend", b);   // next to "#015", off the sprite
+    // Version exclusive: the game's icon in the top-right corner and the box tinted its color (like "Where to go").
+    const ex = exclusiveOf(id, t);
+    if (ex) {
+      el.classList.add("excl"); el.style.setProperty("--oc", CATCHABLE.versions[ex[0]][1]);
+      el.insertAdjacentHTML("beforeend", `<span class="slot-ver" title="${esc(ex.map((v) => CATCHABLE.versions[v][0]).join(" / "))} only">${ex.map(versionIcon).join("")}</span>`);
+    }
+    // Can be caught below the level it evolves at: ↓ in the top-left corner.
+    const low = underLevelOf(id, t);
+    if (low) { el.classList.add("under"); el.insertAdjacentHTML("beforeend", `<b class="slot-under" title="Catchable at Lv ${low} (evolves at Lv ${evolveLevel(id)})">↓</b>`); }
   });
 };
 window.tagsHtml = (id) => {

@@ -95,6 +95,14 @@ h2 { margin: 0; font-size: 1.25rem; }
 .slot .badges i { width: 7px; height: 7px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
 .slot .badges .ver-tag { font-size: .44rem; padding: 1px; }
 .slot .badges b { font-size: .5rem; line-height: 1; color: var(--muted); }
+.slot.excl { background: color-mix(in srgb, var(--oc) 28%, var(--slot)); }
+.slot.excl:not(.done) { border-color: color-mix(in srgb, var(--oc) 60%, transparent); }
+.slot .slot-ver { position: absolute; top: 2px; right: 2px; display: flex; gap: 1px; pointer-events: none; z-index: 1; }
+.slot .slot-ver .ver-tag { font-size: .58rem; padding: 2px 3px; }
+.slot.done.excl::after { top: auto; bottom: 22px; }   /* ✓ moves down so the game icon stays visible */
+.slot .slot-under { position: absolute; top: 2px; left: 2px; font-size: .62rem; font-weight: 900; line-height: 1; padding: 2px 3px;
+  border-radius: 3px; background: #3ddc84; color: #0b2a17; box-shadow: 0 0 0 1px rgba(0,0,0,.3); pointer-events: none; z-index: 1; }
+.slot.gen-start .slot-under { top: 16px; }
 .ver-tag { font-style: normal; font-size: .5rem; font-weight: 800; line-height: 1; letter-spacing: 0; padding: 1px 2px;
   border-radius: 3px; background: var(--c); color: var(--ink); box-shadow: 0 0 0 1px rgba(0,0,0,.3); white-space: nowrap; }
 .det-tags .ver-tag { font-size: .68rem; padding: 2px 6px; }
