@@ -1923,13 +1923,15 @@ async function renderNext(t, keepScroll) {
       }
     }
     if (!spots.length) { nowhere.push(id); continue; }
+    const evoLv = evolveLevel(id);   // found below the level it evolves at → "↓ Lv 15"
+    const underOf = (ways) => { const lv = ways.map((w) => w[2]).filter((x) => x > 0); const m = lv.length ? Math.min(...lv) : 0; return evoLv && m && m < evoLv ? m : 0; };
     // "Best rates only": just the spot(s) with this Pokémon's highest encounter rate (gifts etc. have none: keep them all).
     const top = Math.max(...spots.map((x) => x[4]));
     for (const [g, l, ways, only, best] of spots) {
       if (bestOnly && top > 0 && best < top) continue;
       const k = `${g}|${l[0]}`;
       if (!groups.has(k)) groups.set(k, { g, place: l[0], mons: new Map() });
-      groups.get(k).mons.set(id, { ways, only, best, vs: l[2] });
+      groups.get(k).mons.set(id, { ways, only, best, vs: l[2], under: underOf(ways), evoLv });
     }
   }
   const list = [...groups.values()].sort((a, b) => b.mons.size - a.mons.size || a.place.localeCompare(b.place));
@@ -1941,7 +1943,7 @@ async function renderNext(t, keepScroll) {
   const chip = (id, info, vs = onlyVs(info)) => `<button class="next-mon${vs ? " only" : ""}" data-id="${id}"${vs ? ` title="${esc(info.only)}" style="--oc:${LOCATIONS.versions[vs[0]][1]}"` : ""}>${
     vs ? `<span class="next-ver">${vs.map((v) => { const [name, c] = LOCATIONS.versions[v];
       return `<em class="ver-tag" style="--c:${c};--ink:${inkFor(c)}">${esc(VERSION_SHORT[name] || name)}</em>`; }).join("")}</span>` : ""}<img src="${Offline.src(id, setFor(t))}" alt="" loading="lazy"><span>${esc(nameOf(id))}${
-    info ? `<span class="next-ways">${waysText(info.ways)}</span>${info.only && !onlyVs(info) ? `<small>${esc(info.only)}</small>` : ""}` : ""}</span></button>`;
+    info ? `<span class="next-ways">${waysText(info.ways)}</span>${info.under ? `<small class="next-under" title="Evolves at Lv ${info.evoLv}">↓ Lv ${info.under}</small>` : ""}${info.only && !onlyVs(info) ? `<small>${esc(info.only)}</small>` : ""}` : ""}</span></button>`;
   const multiGame = new Set(list.map((x) => x.g)).size > 1;
   $("detailsBody").innerHTML = `${head}<p class="det-none">${missing.length} missing · ${list.length} places, most missing first. Tap a Pokémon for details.</p>
     <div class="det-best"><label class="toggle"><input type="checkbox" id="nextBest"${bestOnly ? " checked" : ""}><span>Best rates only <small>(each Pokémon only where its encounter rate is highest)</small></span></label></div>

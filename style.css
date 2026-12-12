@@ -464,6 +464,7 @@ dialog .link-btn { background: none !important; border: 0 !important; color: var
 .det-best { margin: -2px 0 8px; display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .det-best small { opacity: .75; }
 .under-tag { font-size: .7rem; color: #3ddc84; white-space: nowrap; }
+.next-mon small.next-under { color: #3ddc84; font-weight: 700; }
 .loc-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .loc-head b { font-size: .84rem; margin-right: auto; }
 .loc-only { font-size: .68rem; padding: 1px 6px; border-radius: 6px; background: color-mix(in srgb, var(--text) 12%, transparent); }
