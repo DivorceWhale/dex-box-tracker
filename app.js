@@ -1225,7 +1225,7 @@ function locationsInner(id) {
     const lines = bestOn && top > 0 ? all.filter(isBest) : all;
     return `<details${shown.length <= 3 ? " open" : ""}><summary>${t.living ? `<small>Gen ${gen}</small> ` : ""}${esc(label)}
       <span>${lines.length}${lines.length < all.length ? ` of ${all.length}` : ""}</span></summary><ul>${lines.map((l) =>
-      `<li style="${versionBar(l[2])}"><div class="loc-head"><b>${esc(l[0])}</b>${
+      `<li style="${versionBar(l[2])}"><div class="loc-head"><b><button class="loc-go" data-g="${g}" data-t="${esc(t.key)}" data-place="${esc(l[0])}">${esc(l[0])}</button></b>${
         l[4] ? `<span class="loc-only">${esc(l[4])}</span>` : ""}${isBest(l) && all.length > 1 ? `<span class="best-tag">★ best odds</span>` : ""}${
         isUnder(l) ? `<span class="under-tag">↓ under Lv ${evoLv}</span>` : ""}</div><ul class="loc-ways">${l[1].map(([how, pct, lo, hi, when]) =>
         `<li><span>${esc(how)}</span>${when ? `<span class="loc-when">${whenIcon(when)} ${esc(when)}</span>` : ""}${pct ? `<span class="loc-rate">${pct}%</span>` : ""}${lo ? `<span class="loc-lv">Lv ${lo}${hi !== lo ? `–${hi}` : ""}</span>` : ""}</li>`).join("")}</ul></li>`).join("")}</ul></details>`;
@@ -1238,6 +1238,8 @@ $("details").addEventListener("click", (e) => {
   if (link) showDetails(+link.dataset.sp);   // jump to the related Pokémon's details
   const mon = e.target.closest(".next-mon");
   if (mon) showDetails(+mon.dataset.id);     // from the "Where to go next" list
+  const go = e.target.closest(".loc-go");     // a catch spot in details → that place in "Where to go next"
+  if (go) { nextQuery = ""; nextFocus = { key: `${go.dataset.g}|${go.dataset.place}`, place: go.dataset.place }; renderNext(trackerByKey(go.dataset.t) || cur); }
 });
 
 // "Missing only" is remembered per tab (each dex / game tab has its own), e.g. { "homeall": true }.
@@ -1941,11 +1943,19 @@ async function renderNext(t, keepScroll) {
     <div class="det-best"><label class="toggle"><input type="checkbox" id="nextBest"${bestOnly ? " checked" : ""}><span>Best rates only <small>(each Pokémon only where its encounter rate is highest)</small></span></label></div>
     <input type="search" id="nextSearch" class="next-search" placeholder="Search places (e.g. Route 12, Cave)" value="${esc(nextQuery)}" autocomplete="off">
     <p id="nextNone" class="det-none" hidden>No places match.</p>
-    <div class="det-locs next-list">${list.map((x) => `<details data-place="${esc((LOCATIONS.games[x.g][1] + " " + x.place).toLowerCase())}"><summary>${multiGame ? `<small>${esc(LOCATIONS.games[x.g][1])}</small> ` : ""}${esc(x.place)}<span>${x.mons.size}</span></summary>
+    <div class="det-locs next-list">${list.map((x) => `<details data-key="${esc(x.g + "|" + x.place)}" data-place="${esc((LOCATIONS.games[x.g][1] + " " + x.place).toLowerCase())}"><summary>${multiGame ? `<small>${esc(LOCATIONS.games[x.g][1])}</small> ` : ""}${esc(x.place)}<span>${x.mons.size}</span></summary>
       <div class="next-mons">${[...x.mons].sort((a, b) => b[1].best - a[1].best).map(([id, info]) => chip(id, info)).join("")}</div></details>`).join("")}
     ${nowhere.length ? `<details data-place="can't be caught here trade evolve breed"><summary>Can't be caught here (trade, evolve or breed)<span>${nowhere.length}</span></summary><div class="next-mons">${nowhere.map((id) => chip(id, null)).join("")}</div></details>` : ""}</div>`;
   filterNext();
+  if (nextFocus) {   // opened from a catch spot: show that place open, or say there's nothing left there
+    const f = nextFocus; nextFocus = null;
+    const d = [...document.querySelectorAll(".next-list > details")].find((x) => x.dataset.key === f.key);
+    if (d) { d.open = true; d.classList.add("next-focus"); d.scrollIntoView({ block: "start" }); }
+    else $("nextNone").insertAdjacentHTML("beforebegin", `<p class="det-none next-gone">Nothing left to catch at <b>${esc(f.place)}</b> in this tab's games${
+      bestOnly ? " (or it's hidden by Best rates only)" : ""}.</p>`);
+  }
 }
+let nextFocus = null;
 // Location search in "Where to go next" (kept while the list is open / redrawn).
 let nextQuery = "";
 function filterNext() {
