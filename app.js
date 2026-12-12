@@ -1179,12 +1179,6 @@ function breedHtml(id, t) {
 const whenIcon = (w) => /^Resident/.test(w) ? "🏠" : /Night/.test(w) && !/Morning|Day/.test(w) ? "🌙" : /Morning|Day/.test(w) ? "☀️"
   : /Spring|Summer|Autumn|Winter/.test(w) ? "🍂" : /Swarm/.test(w) ? "🐝" : /Radar/.test(w) ? "📡" : /Sound/.test(w) ? "📻"
   : /slot 2/.test(w) ? "🎮" : "📅";
-// "Alpha Sapphire only" → the version's name in its own color (like the exclusive tags at the top of details).
-function onlyTag(text, vs) {
-  if (!/ only$/.test(text) || !vs || !vs.length) return `<span class="loc-only">${esc(text)}</span>`;
-  return `<span class="loc-only colored">${vs.map((v) => { const [name, c] = LOCATIONS.versions[v];
-    return `<em class="ver-tag" style="--c:${c};--ink:${inkFor(c)}">${esc(name)}</em>`; }).join("")} only</span>`;
-}
 function locationsHtml(id) {
   let t = cur;
   if (t.composite) t = trackerByKey(SECTION_KEYS[secOf(id)]) || t;
@@ -1232,7 +1226,7 @@ function locationsInner(id) {
     return `<details${shown.length <= 3 ? " open" : ""}><summary>${t.living ? `<small>Gen ${gen}</small> ` : ""}${esc(label)}
       <span>${lines.length}${lines.length < all.length ? ` of ${all.length}` : ""}</span></summary><ul>${lines.map((l) =>
       `<li style="${versionBar(l[2])}"><div class="loc-head"><b><button class="loc-go" data-g="${g}" data-t="${esc(t.key)}" data-place="${esc(l[0])}">${esc(l[0])}</button></b>${
-        l[4] ? onlyTag(l[4], l[2]) : ""}${isBest(l) && all.length > 1 ? `<span class="best-tag">★ best odds</span>` : ""}${
+        l[4] ? `<span class="loc-only">${esc(l[4])}</span>` : ""}${isBest(l) && all.length > 1 ? `<span class="best-tag">★ best odds</span>` : ""}${
         isUnder(l) ? `<span class="under-tag">↓ under Lv ${evoLv}</span>` : ""}</div><ul class="loc-ways">${l[1].map(([how, pct, lo, hi, when]) =>
         `<li><span>${esc(how)}</span>${when ? `<span class="loc-when">${whenIcon(when)} ${esc(when)}</span>` : ""}${pct ? `<span class="loc-rate">${pct}%</span>` : ""}${lo ? `<span class="loc-lv">Lv ${lo}${hi !== lo ? `–${hi}` : ""}</span>` : ""}</li>`).join("")}</ul></li>`).join("")}</ul></details>`;
   }).join("")}</div>`;
@@ -1942,8 +1936,12 @@ async function renderNext(t, keepScroll) {
   // How to find it there: each method with its rate ("Surfing 30%"), best first, levels in the tooltip.
   const waysText = (ways) => [...new Map(ways.sort((a, b) => (b[1] || 0) - (a[1] || 0)).map((w) => [w[0] + (w[4] || ""), w])).values()]
     .map(([how, pct, , , when]) => `<em>${esc(how)}${pct ? ` <b>${pct}%</b>` : ""}${when ? `<i class="next-when">${whenIcon(when)} ${esc(when)}</i>` : ""}</em>`).join("");
-  const chip = (id, info) => `<button class="next-mon" data-id="${id}"><img src="${Offline.src(id, setFor(t))}" alt="" loading="lazy"><span>${esc(nameOf(id))}${
-    info ? `<span class="next-ways">${waysText(info.ways)}</span>${info.only ? onlyTag(info.only, info.vs) : ""}` : ""}</span></button>`;
+  // Version-exclusive spots: the game's icon in the card's top-right corner and the card tinted its color.
+  const onlyVs = (info) => info && info.only && / only$/.test(info.only) && info.vs && info.vs.length ? info.vs : null;
+  const chip = (id, info, vs = onlyVs(info)) => `<button class="next-mon${vs ? " only" : ""}" data-id="${id}"${vs ? ` title="${esc(info.only)}" style="--oc:${LOCATIONS.versions[vs[0]][1]}"` : ""}>${
+    vs ? `<span class="next-ver">${vs.map((v) => { const [name, c] = LOCATIONS.versions[v];
+      return `<em class="ver-tag" style="--c:${c};--ink:${inkFor(c)}">${esc(VERSION_SHORT[name] || name)}</em>`; }).join("")}</span>` : ""}<img src="${Offline.src(id, setFor(t))}" alt="" loading="lazy"><span>${esc(nameOf(id))}${
+    info ? `<span class="next-ways">${waysText(info.ways)}</span>${info.only && !onlyVs(info) ? `<small>${esc(info.only)}</small>` : ""}` : ""}</span></button>`;
   const multiGame = new Set(list.map((x) => x.g)).size > 1;
   $("detailsBody").innerHTML = `${head}<p class="det-none">${missing.length} missing · ${list.length} places, most missing first. Tap a Pokémon for details.</p>
     <div class="det-best"><label class="toggle"><input type="checkbox" id="nextBest"${bestOnly ? " checked" : ""}><span>Best rates only <small>(each Pokémon only where its encounter rate is highest)</small></span></label></div>
