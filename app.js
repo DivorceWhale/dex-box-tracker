@@ -809,9 +809,12 @@ function goToPokemon(id) {
   slot.closest(".box")?.classList.add("keep");
   setHeaderHeight();
   slot.scrollIntoView({ behavior: "smooth", block: "center" });
-  slot.classList.remove("flash");
+  // Highlight the box it lands on: a bright pulsing outline that stays a few seconds (or until the next search).
+  boxesEl.querySelectorAll(".slot.found").forEach((x) => x.classList.remove("found"));
   void slot.offsetWidth;   // restart the animation
-  slot.classList.add("flash");
+  slot.classList.add("found");
+  clearTimeout(goToPokemon.timer);
+  goToPokemon.timer = setTimeout(() => slot.classList.remove("found"), 6000);
 }
 
 function runSearch() {
@@ -1223,7 +1226,8 @@ function locationsInner(id) {
     const top = Math.max(...all.map((l) => l[3] || 0));
     const isBest = (l) => top > 0 && l[3] === top;
     const lines = bestOn && top > 0 ? all.filter(isBest) : all;
-    return `<details${shown.length <= 3 ? " open" : ""}><summary>${t.living ? `<small>Gen ${gen}</small> ` : ""}${esc(label)}
+    return `<details${shown.length <= 3 ? " open" : ""}><summary>${t.living ? `<small>Gen ${gen}</small> ` : ""}${esc(label)}${
+      all.some(isUnder) ? `<b class="next-under-flag" title="Can be caught below Lv ${evoLv} here">↓</b>` : ""}
       <span>${lines.length}${lines.length < all.length ? ` of ${all.length}` : ""}</span></summary><ul>${lines.map((l) =>
       `<li style="${versionBar(l[2])}"><div class="loc-head"><b><button class="loc-go" data-g="${g}" data-t="${esc(t.key)}" data-place="${esc(l[0])}">${esc(l[0])}</button></b>${
         l[4] ? `<span class="loc-only">${esc(l[4])}</span>` : ""}${isBest(l) && all.length > 1 ? `<span class="best-tag">★ best odds</span>` : ""}${
