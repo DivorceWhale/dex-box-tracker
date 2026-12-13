@@ -368,7 +368,9 @@ html:has(.details-back:not([hidden])), html:has(.details-back:not([hidden])) bod
   position: relative; background: var(--card); color: var(--ink, inherit); width: 100%; max-width: 560px; max-height: 85vh; overflow-y: auto;
   border-radius: 18px 18px 0 0; padding: 18px 18px calc(env(safe-area-inset-bottom) + 18px);
 }
-.details-close { position: absolute; top: 10px; right: 10px; background: none; border: 0; font-size: 1.1rem; color: var(--muted); padding: 6px 10px; }
+.details-head { position: sticky; top: -8px; z-index: 5; display: flex; justify-content: flex-end; height: 0; margin: -6px -6px 0 0; }
+.details-close { float: none; height: max-content; font: inherit; font-size: .85rem; font-weight: 600; padding: 6px 14px; border-radius: 10px; cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0,0,0,.35); }
 .det-head { display: flex; gap: 14px; align-items: center; }
 .det-head img { width: 84px; height: 84px; object-fit: contain; image-rendering: auto; }
 .det-head small { color: var(--muted); }
