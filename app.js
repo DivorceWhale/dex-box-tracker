@@ -1457,7 +1457,8 @@ function renderStats() {
   let html = `<div class="stats-top">
     <div class="stat-card"><b>${complete}/${rows.length}</b><small>dexes complete</small></div>
     <div class="stat-card"><b>${pct(marked, slots)}%</b><small>${marked.toLocaleString()} of ${slots.toLocaleString()} slots</small></div>
-  </div><h4 class="sub-head">Every dex</h4>`;
+  </div><div id="leftStats">${leftStatsHtml(leftTab && SHOWN().includes(leftTab) ? leftTab : cur)}</div>
+  <h4 class="sub-head">Every dex</h4>`;
   html += rows.map(({ t, got, total }) => {
     const label = t.game ? `${t.g.label} · ${t.game.short}` : t.g.home ? "Pokémon HOME" : t.g.homeAll ? "Pokémon HOME" : `${t.g.label} ${t.living ? "Living" : "National"} Dex`;
     return `<div class="stat-row${total && got === total ? " complete" : ""}"><div class="line"><span>${label}</span>
@@ -1474,7 +1475,6 @@ function renderStats() {
   html += `<h4 class="sub-head">${curLabel} by generation</h4>`;
   html += [...byGen].map(([g, e]) => `<div class="stat-row${e.got === e.total ? " complete" : ""}"><div class="line">
     <span>Gen ${g} · ${GENS[g - 1].region}</span><span>${e.got} / ${e.total}</span></div>${bar(e.got, e.total)}</div>`).join("");
-  html += `<div id="leftStats">${leftStatsHtml(leftTab && SHOWN().includes(leftTab) ? leftTab : cur)}</div>`;
   $("statsBody").innerHTML = html;
 }
 
