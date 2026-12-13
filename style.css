@@ -250,6 +250,10 @@ dialog button {
   font: inherit; font-size: .88rem; border-radius: 10px; padding: 9px 12px; cursor: pointer;
   border: 1px solid var(--line); background: var(--slot); color: var(--text);
 }
+.menu-head { position: sticky; top: -18px; z-index: 3; display: flex; align-items: center; justify-content: space-between;
+  margin: -18px -18px 10px; padding: 12px 18px 8px; background: var(--card); }
+.menu-head h3 { margin: 0; font-size: 1.05rem; }
+.menu-head .close { float: none; padding: 6px 14px; }
 .menu-tabs { display: flex; gap: 4px; margin: -4px 0 14px; padding: 4px; background: var(--slot); border-radius: 12px; }
 .menu-tab { flex: 1; border: 0 !important; background: none !important; color: var(--muted) !important; font-weight: 600; padding: 7px 2px !important; font-size: .8rem; min-width: 0; }
 .menu-tab.active { background: var(--accent) !important; color: var(--on-accent) !important; }
