@@ -383,6 +383,10 @@ html:has(.details-back:not([hidden])), html:has(.details-back:not([hidden])) bod
 .next-gone { color: var(--text); }
 @media (prefers-color-scheme: dark) { .det-link, .loc-go { color: #6fa8ff; } }
 .det-evo { margin-bottom: 6px; font-size: .9rem; }
+.det-caught { display: block; margin-top: 8px; font: inherit; font-size: .82rem; font-weight: 700; padding: 7px 14px; border-radius: 999px;
+  border: 2px solid var(--done, #3ddc84); background: transparent; color: var(--text); cursor: pointer; }
+.det-caught.on { background: var(--done, #3ddc84); color: #fff; }
+.det-caught:active { transform: scale(.96); }
 .det-none { margin: 4px 0; color: var(--muted); font-size: .86rem; }
 .det-breed { display: flex; flex-direction: column; gap: 3px; margin: 8px 0 4px; padding: 8px 10px; border: 1px solid var(--line);
   border-left: 3px solid #e0a63a; border-radius: 8px; margin-top: 0; background: var(--slot); font-size: .84rem; }

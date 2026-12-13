@@ -978,6 +978,23 @@ boxesEl.addEventListener("click", (e) => {
   }
 });
 
+// Mark caught from a Pokémon's details (handy from "Where to go next", far from its box).
+// Only for Pokémon in the tab you're on, since that's the list it's marked in.
+function caughtBtn(id) {
+  if (!targetIds(cur).includes(id)) return "";
+  const on = done.has(id);
+  return `<button class="det-caught${on ? " on" : ""}" data-id="${id}">${on ? "✓ Caught · tap to unmark" : "○ Mark as caught"}</button>`;
+}
+function toggleCaught(id) {
+  Undo.remember([id], `${done.has(id) ? "Unmarked" : "Caught"} ${nameOf(id)}`);
+  done.has(id) ? done.delete(id) : done.add(id);
+  const slot = boxesEl.querySelector(`.slot[data-id="${id}"]`);
+  if (slot) { slot.classList.toggle("done", done.has(id)); slot.classList.add("keep"); afterChange(slot.closest(".box")); }
+  else { save(); renderCounts(); }
+  if (navigator.vibrate) navigator.vibrate(10);
+  SheetSync.queue(cur, [id]);
+}
+
 // ---------- undo the last tap ----------
 const Undo = {
   last: null,
@@ -1040,7 +1057,7 @@ function showDetails(id) {
   let html = `<div class="det-head"><img src="${Offline.src(id, setFor(cur))}" alt="">
     <div><small>#${pad(sp)}</small><h3>${esc(nameOf(id))}</h3>
     <div class="det-types">${types.map((t) => `<span style="background:${TYPE_COLORS[t] || "#888"}">${t}</span>`).join("")}</div>${
-    window.tagsHtml ? window.tagsHtml(id) : ""}</div></div>`;
+    window.tagsHtml ? window.tagsHtml(id) : ""}${caughtBtn(id)}</div></div>`;
   if (info.f) {
     // "[Alola]"-style methods belong to that regional form; the regular one uses the untagged ones.
     const region = { Alolan: "Alola", Galarian: "Galar", Hisuian: "Hisui", Paldean: "Paldea" }[nameOf(id).split(" ")[0]];
@@ -1251,6 +1268,8 @@ async function closeDetails() {
 $("detailsClose").addEventListener("click", closeDetails);
 $("details").addEventListener("click", (e) => {
   if (e.target.id === "details") closeDetails();
+  const caught = e.target.closest(".det-caught");
+  if (caught) { const id = +caught.dataset.id; toggleCaught(id); caught.outerHTML = caughtBtn(id); return; }
   const link = e.target.closest(".det-link");
   if (link) { showDetails(+link.dataset.sp); nextCard().scrollTop = 0; }   // jump to the related Pokémon's details
   const mon = e.target.closest(".next-mon");
