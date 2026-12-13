@@ -426,6 +426,17 @@ html:has(.details-back:not([hidden])), html:has(.details-back:not([hidden])) bod
 .stat-row .line span:last-child { color: var(--muted); white-space: nowrap; }
 .stat-row .bar { height: 6px; }
 .stat-row.complete .line span:first-child::after { content: " ✓"; color: var(--done); font-weight: 700; }
+.left-tab { width: 100%; margin: 2px 0 6px; font: inherit; font-size: .85rem; padding: 7px 8px; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--slot); color: var(--text); }
+.left-kinds { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.left-kind { border: 1px solid var(--line); border-radius: 10px; background: var(--slot); }
+.left-kind summary { display: flex; align-items: center; justify-content: space-between; padding: 9px 12px; cursor: pointer; font-size: .9rem; font-weight: 600; }
+.left-kind summary b { font-size: 1.05rem; }
+.left-desc, .left-sub { display: block; padding: 0 12px; color: var(--muted); font-size: .74rem; }
+.left-sub { margin-top: 2px; color: var(--text); }
+.left-mons { display: flex; flex-wrap: wrap; gap: 5px; padding: 8px 12px 12px; }
+.left-mon { font: inherit; font-size: .74rem; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
+.left-mon.tradein { border-style: dashed; }
 .sub-head { margin: 16px 0 4px; font-size: .9rem; }
 .muted-note { color: var(--muted); font-size: .78rem; }
 .auto-list .off-row { padding: 6px 0; }

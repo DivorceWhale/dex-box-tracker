@@ -1474,8 +1474,69 @@ function renderStats() {
   html += `<h4 class="sub-head">${curLabel} by generation</h4>`;
   html += [...byGen].map(([g, e]) => `<div class="stat-row${e.got === e.total ? " complete" : ""}"><div class="line">
     <span>Gen ${g} · ${GENS[g - 1].region}</span><span>${e.got} / ${e.total}</span></div>${bar(e.got, e.total)}</div>`).join("");
+  html += `<div id="leftStats">${leftStatsHtml(leftTab && SHOWN().includes(leftTab) ? leftTab : cur)}</div>`;
   $("statsBody").innerHTML = html;
 }
+
+// "How to get what's left": each missing Pokémon of a tab sorted by how you'd get it in that tab's games.
+let leftTab = null;   // the tab picked in the Stats dropdown (defaults to the one on screen)
+const LEFT_KINDS = [
+  ["catch", "🌿 Catch", "Found in the wild or as a gift in these games"],
+  ["evolve", "⤴ Evolve", "Not caught here: evolve an earlier stage (level, stone, friendship…)"],
+  ["trade", "⇄ Trade evolution", "Evolves only by trading"],
+  ["breed", "🥚 Breed", "Hatch it from an Egg (its parent can be a later form, like Caterpie from Metapod)"],
+  ["other", "✦ Trade in / event", "Can't be caught, evolved or bred here: legendaries, mythicals, or games without breeding"],
+];
+function howToGet(id, t, fits) {
+  const sp = +speciesOf(id), key = catchKey(id), regional = REGIONAL_FORM.test(nameOf(id));
+  const caughtIn = (k) => (CATCHABLE.at[k] || []).some(fits);
+  if (caughtIn(key) || (!regional && caughtIn(String(sp)))) return ["catch"];
+  const info = DETAILS.sp[sp];
+  if (info && info.f) return [tradeOnly(id) ? "trade" : "evolve"];
+  // The first stage (or a baby): bred, if this game has breeding and it can hatch from an Egg.
+  const game = t.game && ({ ioa: "swsh", ct: "swsh", kitakami: "sv", blueberry: "sv" }[t.game.id] || t.game.id);
+  if (!BR(sp) || (!t.living && (t.g.gen < 2 || NO_BREEDING.has(game)))) return ["other"];
+  if (MYTHICAL.has(sp) || (BR(sp)[0].includes(UNDISCOVERED) && !BABIES[sp])) return ["other"];
+  // Is any later form catchable here (breed from it), or does one have to be traded in first?
+  const fam = FAMILY.get(rootOf(sp)) || [sp];
+  return ["breed", fam.some((s) => s !== sp && caughtIn(String(s))) ? "from" : "tradein"];
+}
+function leftStatsHtml(t) {
+  const label = (x) => x.game ? `${x.g.label} · ${x.game.short}` : x.g.home || x.g.homeAll ? "Pokémon HOME" : `${x.g.label} ${x.living ? "Living" : "National"} Dex`;
+  const opts = SHOWN().filter((x) => !x.composite && !x.g.home).map((x) =>
+    `<option value="${esc(x.key)}"${x === t ? " selected" : ""}>${esc(label(x))}${x === cur ? " (on screen)" : ""}</option>`).join("");
+  let html = `<h4 class="sub-head">How to get what's left</h4><select id="leftTab" class="left-tab">${opts}</select>`;
+  const fits = badgeGamesOf(t);
+  if (t.composite || t.g.home || !fits) return html + `<p class="det-none">No catch data for this tab.</p>`;
+  const have = progress[t.key], missing = targetIds(t).filter((id) => !have.has(id));
+  if (!missing.length) return html + `<p class="det-none">Nothing left: this dex is complete! ✓</p>`;
+  const groups = Object.fromEntries(LEFT_KINDS.map(([k]) => [k, []]));
+  for (const id of missing) { const [k, sub] = howToGet(id, t, fits); groups[k].push([id, sub]); }
+  html += `<p class="det-none">${missing.length} left in ${esc(label(t))}. Tap a group to see who.</p><div class="left-kinds">`;
+  for (const [k, name, desc] of LEFT_KINDS) {
+    const list = groups[k];
+    if (!list.length) continue;
+    const from = list.filter((x) => x[1] === "from").length, tradein = list.filter((x) => x[1] === "tradein").length;
+    const extra = k === "breed" ? `<small class="left-sub">${from ? `${from} from a later form you can catch` : ""}${from && tradein ? " · " : ""}${
+      tradein ? `${tradein} need one traded in first` : ""}</small>` : "";
+    html += `<details class="left-kind"><summary><span>${name}</span><b>${list.length}</b></summary><small class="left-desc">${desc}</small>${extra}
+      <div class="left-mons">${list.map(([id, sub]) => `<button class="left-mon${sub === "tradein" ? " tradein" : ""}" data-id="${id}" data-t="${esc(t.key)}"${
+        sub === "tradein" ? ` title="Trade one in first, then breed it"` : ""}>${esc(nameOf(id))}</button>`).join("")}</div></details>`;
+  }
+  return html + `</div>`;
+}
+$("statsBody").addEventListener("change", (e) => {
+  if (e.target.id !== "leftTab") return;
+  leftTab = trackerByKey(e.target.value);
+  $("leftStats").innerHTML = leftStatsHtml(leftTab);
+});
+$("statsBody").addEventListener("click", (e) => {
+  const b = e.target.closest(".left-mon");
+  if (!b) return;
+  $("menu").close();
+  const id = +b.dataset.id;
+  if (b.dataset.t === cur.key) goToPokemon(id); else showDetails(id);   // on another tab: just its details
+});
 
 // ---------- automatic backups ----------
 // Every day (and again a few seconds after each change that day) the progress is written to a file
