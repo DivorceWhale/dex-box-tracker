@@ -1095,7 +1095,7 @@ function loadLocations() {
   return (locationsLoading ||= new Promise((ok, fail) => {
     const s = document.createElement("script");
     // "?v=": bump when locations.js changes format (browsers cache it).
-    s.src = "locations.js?v=10"; s.onload = ok; s.onerror = () => { locationsLoading = null; fail(); };
+    s.src = "locations.js?v=11"; s.onload = ok; s.onerror = () => { locationsLoading = null; fail(); };
     document.head.appendChild(s);
   }));
 }
@@ -1482,15 +1482,66 @@ function renderStats() {
 let leftTab = null;   // the tab picked in the Stats dropdown (defaults to the one on screen)
 const LEFT_KINDS = [
   ["catch", "🌿 Catch", "Found in the wild or as a gift in these games"],
+  // Catchable, but only by a special method (split out of Catch; needs locations.js):
+  ["side", "🎮 Side games only", "Colosseum/XD, Pokéwalker, Dream Radar, Ranger, Pokémon Box…"],
+  ["grotto", "🕳 Hidden Grotto only", "Only in Hidden Grottoes"],
+  ["sos", "📣 SOS only", "Only when a wild Pokémon calls for help"],
+  ["scan", "🔍 Island Scan only", "Only with Island Scan (QR scanner)"],
+  ["radar", "📡 Poké Radar only", "Only with the Poké Radar"],
+  ["swarm", "🐝 Swarm only", "Only during a swarm / mass outbreak"],
+  ["slot2", "🎮 Dual-slot only", "Only with a GBA game in slot 2"],
+  ["sound", "📻 Radio sound only", "Only with the Hoenn/Sinnoh Sound on the radio"],
+  ["honey", "🍯 Honey tree only", "Only from Honey trees"],
+  ["safari", "🤝 Friend Safari only", "Only in the Friend Safari"],
+  ["raid", "⭐ Max Raids only", "Only in Max Raids / Dynamax Adventures"],
+  ["tera", "💎 Tera Raids only", "Only in 1–6★ Tera Raid Battles (not counting 7★ event raids)"],
+  ["distortion", "🌀 Space-time distortion only", "Only in space-time distortions (some also in massive mass outbreaks)"],
+  ["roam", "🏃 Roaming only", "Only as a roaming Pokémon"],
+  ["forest", "🏠 White Forest only", "Only in White Forest with the right resident"],
   ["evolve", "⤴ Evolve", "Not caught here: evolve an earlier stage (level, stone, friendship…)"],
   ["trade", "⇄ Trade evolution", "Evolves only by trading"],
   ["breed", "🥚 Breed", "Hatch it from an Egg (its parent can be a later form, like Caterpie from Metapod)"],
   ["other", "✦ Trade in / event", "Can't be caught, evolved or bred here: legendaries, mythicals, or games without breeding"],
 ];
+// Which special method a catch spot needs ("" = an ordinary one).
+function specialOf(gameLabel, place, how, when = "") {
+  if (/\(to |^Colosseum$|^XD$/.test(gameLabel)) return "side";
+  if (how === "Hidden grotto") return "grotto";
+  if (/^SOS/.test(how)) return "sos";
+  if (how === "Island Scan") return "scan";
+  if (/Poké Radar/.test(how) || /Poké Radar/.test(when)) return "radar";
+  if (/Swarm/.test(when)) return "swarm";
+  if (/in slot 2/.test(when)) return "slot2";
+  if (/(Hoenn|Sinnoh) Sound/.test(when)) return "sound";
+  if (how === "Honey tree") return "honey";
+  if (/^Friend Safari/.test(place)) return "safari";
+  if (how === "Max Raid" || how === "Dynamax adventure") return "raid";
+  if (/^Roaming/.test(how)) return "roam";
+  if (/^Tera Raid/.test(how)) return "tera";
+  if (how === "Space-time distortion" || how === "Massive mass outbreak") return "distortion";
+  if (/^Resident/.test(when)) return "forest";
+  return "";
+}
+// "catch", or the special method every catch spot in these games needs (SOS only, Hidden Grotto only...).
+function catchKind(id, key, sp, regional, fits) {
+  if (typeof LOCATIONS === "undefined") return "catch";
+  const entries = LOCATIONS.at[key] || (!regional && LOCATIONS.at[sp]) || [];
+  const kinds = new Set();
+  for (const [g, lines] of entries) {
+    if (!fits(g)) continue;
+    for (const l of lines) for (const [how, , , , when] of l[1]) {
+      if (/^Trade/.test(how)) continue;
+      const k = specialOf(LOCATIONS.games[g][1], l[0], how, when || "");
+      if (!k) return "catch";   // somewhere ordinary
+      kinds.add(k);
+    }
+  }
+  return LEFT_KINDS.map(([k]) => k).find((k) => kinds.has(k)) || "catch";
+}
 function howToGet(id, t, fits) {
   const sp = +speciesOf(id), key = catchKey(id), regional = REGIONAL_FORM.test(nameOf(id));
   const caughtIn = (k) => (CATCHABLE.at[k] || []).some(fits);
-  if (caughtIn(key) || (!regional && caughtIn(String(sp)))) return ["catch"];
+  if (caughtIn(key) || (!regional && caughtIn(String(sp)))) return [catchKind(id, key, sp, regional, fits)];
   const info = DETAILS.sp[sp];
   if (info && info.f) return [tradeOnly(id) ? "trade" : "evolve"];
   // The first stage (or a baby): bred, if this game has breeding and it can hatch from an Egg.
@@ -1514,6 +1565,9 @@ function leftStatsHtml(t) {
   if (!missing.length) return html + `<p class="det-none">Nothing left: this dex is complete! ✓</p>`;
   const groups = Object.fromEntries(LEFT_KINDS.map(([k]) => [k, []]));
   for (const id of missing) { const [k, sub] = howToGet(id, t, fits); groups[k].push([id, sub]); }
+  if (typeof LOCATIONS === "undefined") {   // the special-method groups need the catch-location data
+    loadLocations().then(() => { const el = $("leftStats"); if (el) el.innerHTML = leftStatsHtml(t); }).catch(() => {});
+  }
   html += `<p class="det-none">${missing.length} left in ${esc(label(t))}. Tap a group to see who.</p><div class="left-kinds">`;
   for (const [k, name, desc] of LEFT_KINDS) {
     const list = groups[k];
@@ -1521,7 +1575,8 @@ function leftStatsHtml(t) {
     const from = list.filter((x) => x[1] === "from").length, tradein = list.filter((x) => x[1] === "tradein").length;
     const extra = k === "breed" ? `<small class="left-sub">${from ? `${from} from a later form you can catch` : ""}${from && tradein ? " · " : ""}${
       tradein ? `${tradein} need one traded in first` : ""}</small>` : "";
-    html += `<details class="left-kind"><summary><span>${name}</span><b>${list.length}</b></summary><small class="left-desc">${desc}</small>${extra}
+    const special = !["catch", "evolve", "trade", "breed", "other"].includes(k);
+    html += `<details class="left-kind${special ? " special" : ""}"><summary><span>${name}</span><b>${list.length}</b></summary><small class="left-desc">${desc}</small>${extra}
       <div class="left-mons">${list.map(([id, sub]) => `<button class="left-mon${sub === "tradein" ? " tradein" : ""}" data-id="${id}" data-t="${esc(t.key)}"${
         sub === "tradein" ? ` title="Trade one in first, then breed it"` : ""}>${esc(nameOf(id))}</button>`).join("")}</div></details>`;
   }

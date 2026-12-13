@@ -443,6 +443,8 @@ html:has(.details-back:not([hidden])), html:has(.details-back:not([hidden])) bod
 .left-mons { display: flex; flex-wrap: wrap; gap: 5px; padding: 8px 12px 12px; }
 .left-mon { font: inherit; font-size: .74rem; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
 .left-mon.tradein { border-style: dashed; }
+.left-kind.special { margin-left: 14px; border-style: dashed; }
+.left-kind.special summary { font-size: .84rem; }
 .sub-head { margin: 16px 0 4px; font-size: .9rem; }
 .muted-note { color: var(--muted); font-size: .78rem; }
 .auto-list .off-row { padding: 6px 0; }
