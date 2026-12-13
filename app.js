@@ -1235,15 +1235,33 @@ function locationsInner(id) {
         `<li><span>${esc(how)}</span>${when ? `<span class="loc-when">${whenIcon(when)} ${esc(when)}</span>` : ""}${pct ? `<span class="loc-rate">${pct}%</span>` : ""}${lo ? `<span class="loc-lv">Lv ${lo}${hi !== lo ? `–${hi}` : ""}</span>` : ""}</li>`).join("")}</ul></li>`).join("")}</ul></details>`;
   }).join("")}</div>`;
 }
-$("detailsClose").addEventListener("click", () => ($("details").hidden = true));
+// A Pokémon opened from "Where to go next": closing its details goes back to the list as it was
+// (same search, same places open, same scroll), instead of closing everything.
+let nextReturn = null;
+const nextCard = () => document.querySelector("#details .details-card");
+async function closeDetails() {
+  const r = nextReturn;
+  nextReturn = null;
+  if (!r) { $("details").hidden = true; return; }
+  nextQuery = r.query;
+  await renderNext(r.t, true);
+  document.querySelectorAll(".next-list > details").forEach((d) => { d.open = r.open.includes(d.dataset.key || d.dataset.place); });
+  nextCard().scrollTop = r.scroll;
+}
+$("detailsClose").addEventListener("click", closeDetails);
 $("details").addEventListener("click", (e) => {
-  if (e.target.id === "details") $("details").hidden = true;
+  if (e.target.id === "details") closeDetails();
   const link = e.target.closest(".det-link");
-  if (link) showDetails(+link.dataset.sp);   // jump to the related Pokémon's details
+  if (link) { showDetails(+link.dataset.sp); nextCard().scrollTop = 0; }   // jump to the related Pokémon's details
   const mon = e.target.closest(".next-mon");
-  if (mon) showDetails(+mon.dataset.id);     // from the "Where to go next" list
+  if (mon) {   // from the "Where to go next" list: remember where you were
+    nextReturn = { t: nextTab || cur, query: nextQuery, scroll: nextCard().scrollTop,
+      open: [...document.querySelectorAll(".next-list > details[open]")].map((d) => d.dataset.key || d.dataset.place) };
+    showDetails(+mon.dataset.id);
+    nextCard().scrollTop = 0;
+  }
   const go = e.target.closest(".loc-go");     // a catch spot in details → that place in "Where to go next"
-  if (go) { nextQuery = ""; nextFocus = { key: `${go.dataset.g}|${go.dataset.place}`, place: go.dataset.place }; renderNext(trackerByKey(go.dataset.t) || cur); }
+  if (go) { nextReturn = null; nextQuery = ""; nextFocus = { key: `${go.dataset.g}|${go.dataset.place}`, place: go.dataset.place }; renderNext(trackerByKey(go.dataset.t) || cur); }
 });
 
 // "Missing only" is remembered per tab (each dex / game tab has its own), e.g. { "homeall": true }.
@@ -1917,13 +1935,15 @@ function nextGames(t) {
   return t.game ? (g) => locGameMatch(t.game.id, LOCATIONS.games[g][2]) : (g) => LOCATIONS.games[g][0] === t.g.gen && !LOCATIONS.games[g][2];
 }
 const NEXT_BEST_KEY = "dexBoxTracker.nextBest", NEXT_UNDER_KEY = "dexBoxTracker.nextUnder";
-$("nextBtn").addEventListener("click", () => { nextQuery = ""; renderNext(cur); });
+$("nextBtn").addEventListener("click", () => { nextQuery = ""; nextReturn = null; renderNext(cur); });
 $("details").addEventListener("change", (e) => {
   if (e.target.id !== "nextBest" && e.target.id !== "nextUnder") return;
   writeStore(e.target.id === "nextBest" ? NEXT_BEST_KEY : NEXT_UNDER_KEY, e.target.checked);
-  renderNext(cur, true);
+  renderNext(nextTab || cur, true);
 });
+let nextTab = null;   // the tab "Where to go next" was opened for
 async function renderNext(t, keepScroll) {
+  nextTab = t;
   const head = `<h3>Where to go next</h3>`;
   if (!keepScroll) { $("detailsBody").innerHTML = `${head}<p class="det-none">Loading…</p>`; $("details").hidden = false; }
   try { await loadLocations(); } catch { $("detailsBody").innerHTML = `${head}<p class="det-none">Couldn't load catch locations.</p>`; return; }
