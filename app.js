@@ -1496,6 +1496,8 @@ function howToGet(id, t, fits) {
   // The first stage (or a baby): bred, if this game has breeding and it can hatch from an Egg.
   const game = t.game && ({ ioa: "swsh", ct: "swsh", kitakami: "sv", blueberry: "sv" }[t.game.id] || t.game.id);
   if (!BR(sp) || (!t.living && (t.g.gen < 2 || NO_BREEDING.has(game)))) return ["other"];
+  // Phione is the one mythical that hatches from an Egg (breed Manaphy with Ditto).
+  if (sp === 489) return ["breed", caughtIn("490") ? "from" : "tradein"];
   if (MYTHICAL.has(sp) || (BR(sp)[0].includes(UNDISCOVERED) && !BABIES[sp])) return ["other"];
   // Is any later form catchable here (breed from it), or does one have to be traded in first?
   const fam = FAMILY.get(rootOf(sp)) || [sp];
