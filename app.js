@@ -2164,3 +2164,20 @@ $("details").addEventListener("input", (e) => {
   nextQuery = e.target.value;
   filterNext();
 });
+
+// Keep the screen on while the app is open (this device only, on by default).
+// Phone app: Android's keep-screen-on flag. Browser: the Screen Wake Lock API, taken again when the tab comes back.
+const AWAKE_KEY = "dexBoxTracker.keepAwake";
+let keepAwake = localStorage.getItem(AWAKE_KEY) !== "false", wakeLock = null;
+async function applyKeepAwake() {
+  const plugin = window.Capacitor?.Plugins?.KeepAwake;
+  if (plugin) { try { await plugin.set({ on: keepAwake }); } catch {} return; }
+  if (!("wakeLock" in navigator)) return;
+  if (keepAwake && document.visibilityState === "visible" && !wakeLock) {
+    try { wakeLock = await navigator.wakeLock.request("screen"); wakeLock.addEventListener("release", () => { wakeLock = null; }); } catch {}
+  } else if (!keepAwake && wakeLock) { wakeLock.release(); wakeLock = null; }
+}
+$("keepAwake").checked = keepAwake;
+$("keepAwake").addEventListener("change", (e) => { keepAwake = e.target.checked; localStorage.setItem(AWAKE_KEY, keepAwake); applyKeepAwake(); });
+document.addEventListener("visibilitychange", applyKeepAwake);
+applyKeepAwake();
