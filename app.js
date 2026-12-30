@@ -1092,6 +1092,7 @@ function showDetails(id) {
     <a href="https://pokemondb.net/pokedex/${slug}" target="_blank" rel="noopener">Pokémon Database</a></div>`;
   $("detailsBody").innerHTML = html;
   $("details").hidden = false;
+  nextCard().scrollTop = 0;   // the card remembers its old scroll otherwise
   loadLocations().then(() => { const el = $("detLocs"); if (el) el.outerHTML = locationsHtml(id); })
     .catch(() => { const el = $("detLocs"); if (el) el.textContent = "Couldn't load catch locations."; });
 }
@@ -2240,7 +2241,7 @@ $("details").addEventListener("click", (e) => {
 async function renderNext(t, keepScroll) {
   nextTab = t;
   const head = `<h3>Where to go next</h3>`;
-  if (!keepScroll) { $("detailsBody").innerHTML = `${head}<p class="det-none">Loading…</p>`; $("details").hidden = false; }
+  if (!keepScroll) { $("detailsBody").innerHTML = `${head}<p class="det-none">Loading…</p>`; $("details").hidden = false; nextCard().scrollTop = 0; }
   try { await loadLocations(); } catch { $("detailsBody").innerHTML = `${head}<p class="det-none">Couldn't load catch locations.</p>`; return; }
   if (t.game && NO_LOC_DATA[t.game.id]) {
     $("detailsBody").innerHTML = `${head}<p class="det-none">No catch-location data for ${NO_LOC_DATA[t.game.id]} yet.</p>`;
@@ -2248,7 +2249,7 @@ async function renderNext(t, keepScroll) {
   }
   const bestOnly = readStore(NEXT_BEST_KEY, false), underOnly = readStore(NEXT_UNDER_KEY, false);
   const fits = nextGames(t), groups = new Map(), nowhere = [];
-  const missing = targetIds(t).filter((id) => !done.has(id));
+  const have = progress[t.key], missing = targetIds(t).filter((id) => !have.has(id));   // t isn't always the tab on screen
   for (const id of missing) {
     const key = catchKey(id), regional = REGIONAL_FORM.test(nameOf(id));
     const entries = LOCATIONS.at[key] || (!regional && LOCATIONS.at[speciesOf(id)]) || [];
