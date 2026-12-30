@@ -2072,13 +2072,59 @@ function nextGames(t) {
   return t.game ? (g) => locGameMatch(t.game.id, LOCATIONS.games[g][2]) : (g) => LOCATIONS.games[g][0] === t.g.gen && !LOCATIONS.games[g][2];
 }
 const NEXT_BEST_KEY = "dexBoxTracker.nextBest", NEXT_UNDER_KEY = "dexBoxTracker.nextUnder";
-$("nextBtn").addEventListener("click", () => { nextQuery = ""; nextReturn = null; renderNext(cur); });
+$("nextBtn").addEventListener("click", () => { nextQuery = ""; nextReturn = null; nextStops = 5; renderNext(cur); });
 $("details").addEventListener("change", (e) => {
   if (e.target.id !== "nextBest" && e.target.id !== "nextUnder") return;
   writeStore(e.target.id === "nextBest" ? NEXT_BEST_KEY : NEXT_UNDER_KEY, e.target.checked);
   renderNext(nextTab || cur, true);
 });
 let nextTab = null;   // the tab "Where to go next" was opened for
+// "Best next places": a route. Take the place with the most missing Pokémon, then keep taking the place that adds
+// the most you wouldn't already have from the earlier stops. ver = only what that one version can catch ("" = any).
+const NEXT_VER_KEY = "dexBoxTracker.nextVersion";   // { tab key: version name }
+let nextStops = 5, nextPlaces = [];
+function bestRoute(list, ver, max) {
+  const left = list.map((x) => ({ x, ids: [...x.mons].filter(([, m]) => ver === "" || m.vs.includes(+ver)).map(([id]) => id) }));
+  const got = new Set(), route = [];
+  const all = new Set(left.flatMap((p) => p.ids)).size;
+  while (route.length < max && got.size < all) {
+    let best = null;
+    for (const p of left) { const n = p.ids.filter((id) => !got.has(id)).length; if (n && (!best || n > best.n)) best = { x: p.x, n, ids: p.ids }; }
+    best.ids.forEach((id) => got.add(id));
+    route.push(best);
+  }
+  return { route, got: got.size, all };
+}
+function nextVersion(list) {   // the tab's saved version, if it's still one of the games listed
+  const name = readStore(NEXT_VER_KEY, {})[nextTab.key], i = LOCATIONS.versions.findIndex((v) => v[0] === name);
+  return i >= 0 && list.some((x) => [...x.mons.values()].some((m) => m.vs.includes(i))) ? String(i) : "";
+}
+function bestHtml(list) {
+  const vers = [...new Set(list.flatMap((x) => [...x.mons.values()].flatMap((m) => m.vs)))].sort((a, b) => a - b);
+  const ver = nextVersion(list), { route, got, all } = bestRoute(list, ver, nextStops);
+  const games = new Set(list.map((x) => x.g)).size > 1;
+  return `<div class="best-head"><b>Best next places</b>${vers.length > 1 ? `<select id="nextVer" aria-label="Game you're playing"><option value="">Any version</option>${
+    vers.map((v) => `<option value="${v}"${String(v) === ver ? " selected" : ""}>${esc(LOCATIONS.versions[v][0])}</option>`).join("")}</select>` : ""}</div>
+    <ol>${route.map((r) => `<li><button class="best-go" data-key="${esc(r.x.g + "|" + r.x.place)}"><span>${games ? `<small>${esc(LOCATIONS.games[r.x.g][1])}</small> ` : ""}${esc(r.x.place)}</span><b>+${r.n}</b></button></li>`).join("")}</ol>
+    <p class="best-foot">${route.length === 1 ? "This place gets" : `These ${route.length} places get`} you ${got} of the ${all} you can still catch.${got < all ? ` <button id="bestMore">Show more</button>` : ""}</p>`;
+}
+const drawBest = () => { const el = $("nextBestPlaces"); if (el) el.innerHTML = bestHtml(nextPlaces); };
+$("details").addEventListener("change", (e) => {
+  if (e.target.id !== "nextVer") return;
+  const all = readStore(NEXT_VER_KEY, {});
+  if (e.target.value) all[nextTab.key] = LOCATIONS.versions[e.target.value][0]; else delete all[nextTab.key];
+  writeStore(NEXT_VER_KEY, all);
+  nextStops = 5; drawBest();
+});
+$("details").addEventListener("click", (e) => {
+  if (e.target.id === "bestMore") { nextStops += 5; drawBest(); return; }
+  const go = e.target.closest(".best-go");
+  if (!go) return;
+  nextQuery = $("nextSearch").value = ""; filterNext();
+  document.querySelectorAll(".next-focus").forEach((d) => d.classList.remove("next-focus"));
+  const d = [...document.querySelectorAll(".next-list > details")].find((x) => x.dataset.key === go.dataset.key);
+  if (d) { d.open = true; d.classList.add("next-focus"); d.scrollIntoView({ block: "start" }); }
+});
 async function renderNext(t, keepScroll) {
   nextTab = t;
   const head = `<h3>Where to go next</h3>`;
@@ -2120,6 +2166,7 @@ async function renderNext(t, keepScroll) {
     }
   }
   const list = [...groups.values()].sort((a, b) => b.mons.size - a.mons.size || a.place.localeCompare(b.place));
+  nextPlaces = list;
   // How to find it there: each method with its rate ("Surfing 30%"), best first, levels in the tooltip.
   const waysText = (ways) => [...new Map(ways.sort((a, b) => (b[1] || 0) - (a[1] || 0)).map((w) => [w[0] + (w[4] || ""), w])).values()]
     .map(([how, pct, , , when]) => `<em>${esc(how)}${pct ? ` <b>${pct}%</b>` : ""}${when ? `<i class="next-when">${whenIcon(when)} ${esc(when)}</i>` : ""}</em>`).join("");
@@ -2135,6 +2182,7 @@ async function renderNext(t, keepScroll) {
   $("detailsBody").innerHTML = `${head}<p class="det-none">${missing.length} missing · ${list.length} places, most missing first. Tap a Pokémon for details.</p>
     <div class="det-best"><label class="toggle"><input type="checkbox" id="nextBest"${bestOnly ? " checked" : ""}><span>Best rates only <small>(each Pokémon only where its encounter rate is highest)</small></span></label>
     <label class="toggle"><input type="checkbox" id="nextUnder"${underOnly ? " checked" : ""}><span>Under-leveled only <small>(evolved Pokémon found below the level they evolve at)</small></span></label></div>
+    ${list.length ? `<div id="nextBestPlaces" class="best-places">${bestHtml(list)}</div>` : ""}
     <input type="search" id="nextSearch" class="next-search" placeholder="Search places (e.g. Route 12, Cave)" value="${esc(nextQuery)}" autocomplete="off">
     <p id="nextNone" class="det-none" hidden>No places match.</p>
     <div class="det-locs next-list">${list.map((x) => `<details data-key="${esc(x.g + "|" + x.place)}" data-place="${esc((LOCATIONS.games[x.g][1] + " " + x.place).toLowerCase())}"><summary>${multiGame ? `<small>${esc(LOCATIONS.games[x.g][1])}</small> ` : ""}${esc(x.place)}${(() => { const n = [...x.mons.values()].filter((m) => m.under).length;
@@ -2181,3 +2229,16 @@ $("keepAwake").checked = keepAwake;
 $("keepAwake").addEventListener("change", (e) => { keepAwake = e.target.checked; localStorage.setItem(AWAKE_KEY, keepAwake); applyKeepAwake(); });
 document.addEventListener("visibilitychange", applyKeepAwake);
 applyKeepAwake();
+
+// Phone back button (MainActivity asks this first): close whatever is open, one layer at a time.
+// true = handled here. With nothing open, the first press only warns and a second one within 2 seconds leaves the app.
+let backAt = 0;
+window.appBack = () => {
+  if ($("menu").open) { $("menu").close(); return true; }
+  if (!$("details").hidden) { closeDetails(); return true; }
+  if (!$("searchBar").hidden) { closeSearch(); return true; }
+  if (Date.now() - backAt < 2000) { backAt = 0; return false; }
+  backAt = Date.now();
+  toast("Press back again to leave the app");
+  return true;
+};
