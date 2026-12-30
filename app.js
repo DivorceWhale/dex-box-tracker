@@ -112,7 +112,7 @@ function writeStore(key, value) {
 }
 // Settings that follow you between the phone app and the website (saved through the sheet script).
 const BASE_SYNCED_SETTINGS = ["dexBoxTracker.sprites", "dexBoxTracker.gameOnly", "dexBoxTracker.game",
-  "dexBoxTracker.forms", "dexBoxTracker.colors", "dexBoxTracker.missingOnly", "dexBoxTracker.catchOnly", "dexBoxTracker.genOnly", "dexBoxTracker.bestOdds", "dexBoxTracker.underLevel", "dexBoxTracker.pctMode", "dexBoxTracker.nextBest"];
+  "dexBoxTracker.forms", "dexBoxTracker.colors", "dexBoxTracker.missingOnly", "dexBoxTracker.catchOnly", "dexBoxTracker.genOnly", "dexBoxTracker.exclOnly", "dexBoxTracker.bestOdds", "dexBoxTracker.underLevel", "dexBoxTracker.pctMode", "dexBoxTracker.nextBest"];
 // Box layout (4 side by side) only syncs if you turn that on (on each device that should follow it).
 const LAYOUT_KEY = "dexBoxTracker.layout", LAYOUT_SYNC_KEY = "dexBoxTracker.layoutSync";
 const syncedSettings = () => {
@@ -548,6 +548,7 @@ function renderGen() {
   boxesEl.innerHTML = html;
   if (typeof markCatchable === "function") markCatchable();
   if (typeof markGen === "function") markGen();
+  window.markExcl?.();
   window.markBadges?.();
   renderBoxJump(boxes);
   renderCounts();
@@ -581,7 +582,9 @@ function updateBox(boxEl) {
   const got = slots.filter((s) => done.has(+s.dataset.id)).length, size = slots.length;
   boxEl.classList.toggle("full", got === size);
   // Catchable only + Missing only: nothing left here that can be caught.
-  boxEl.classList.toggle("catch-full", slots.every((s) => s.classList.contains("uncatch") || s.classList.contains("offgen") || done.has(+s.dataset.id)));
+  const off = (s) => s.classList.contains("uncatch") || s.classList.contains("offgen") || s.classList.contains("offver");
+  boxEl.classList.toggle("catch-full", slots.every((s) => off(s) || done.has(+s.dataset.id)));
+  boxEl.classList.toggle("all-off", slots.every(off));   // every Pokémon here is hidden by some filter
   boxEl.querySelector(".count").textContent = `${got}/${size}`;
   boxEl.querySelector(".box-all").textContent = got === size ? "Clear" : "All";
 }
@@ -896,6 +899,7 @@ function showTracker(t) {
   if (typeof applyMissing === "function") applyMissing();   // each tab has its own "Missing only"
   if (typeof applyCatch === "function") applyCatch();
   if (typeof applyGen === "function") applyGen();
+  window.applyExcl?.();
   applyColor();
   renderTabs();
   renderGameTabs();
@@ -2066,6 +2070,43 @@ window.tagsHtml = (id) => {
 };
 window.markBadges();
 
+// "Exclusives" dropdown (per tab, both sides): show only this tab's version exclusives, either any version's or
+// just the ones you can get in the ticked games (White + White 2). Nothing ticked = off.
+const EXCL_KEY = "dexBoxTracker.exclOnly";   // { tab key: ["White", "White 2"] or ["any"] }
+const exclTabs = () => { const v = readStore(EXCL_KEY, {}); return v && typeof v === "object" ? v : {}; };
+const exclVersions = (t) => t.composite || !badgeGamesOf(t) ? [] :
+  [...new Set(targetIds(t).flatMap((id) => exclusiveOf(id, t) || []))].sort((a, b) => a - b);
+let exclPicked = [];   // version numbers; empty while the filter is on = any version
+window.markExcl = () => {
+  const on = document.body.classList.contains("excl-only");
+  boxesEl.querySelectorAll(".box").forEach((box) => {
+    for (const s of box.querySelectorAll(".slot[data-id]")) {
+      const ex = on && exclusiveOf(+s.dataset.id);
+      s.classList.toggle("offver", on && !(ex && (!exclPicked.length || ex.some((v) => exclPicked.includes(v)))));
+    }
+    updateBox(box);
+  });
+};
+window.applyExcl = () => {
+  const vers = exclVersions(cur), saved = [].concat(exclTabs()[cur.key] || []), any = saved.includes("any");
+  exclPicked = any ? [] : vers.filter((v) => saved.includes(CATCHABLE.versions[v][0]));
+  const on = vers.length > 0 && (any || exclPicked.length > 0);
+  document.body.classList.toggle("excl-only", on);
+  $("exclRow").hidden = !vers.length;
+  $("exclText").textContent = !on ? "Off (show all)" : any ? "Any version" : exclPicked.map((v) => CATCHABLE.versions[v][0]).join(" + ");
+  const item = (name, checked, icon) => `<label><input type="checkbox" data-v="${esc(name)}"${checked ? " checked" : ""}><span>${name === "any" ? "Any version" : esc(name)}</span>${icon}</label>`;
+  $("exclList").innerHTML = item("any", on && any, "") + vers.map((v) => item(CATCHABLE.versions[v][0], exclPicked.includes(v), versionIcon(v))).join("");
+};
+$("exclList").addEventListener("change", (e) => {
+  const name = e.target.dataset.v, tabs = exclTabs(), was = [].concat(tabs[cur.key] || []);
+  const now = !e.target.checked ? was.filter((x) => x !== name) : name === "any" ? ["any"] : [...was.filter((x) => x !== "any"), name];
+  if (now.length) tabs[cur.key] = now; else delete tabs[cur.key];
+  writeStore(EXCL_KEY, tabs);
+  applyExcl(); markExcl();
+});
+document.addEventListener("click", (e) => { if (e.target.isConnected && !e.target.closest("#exclMenu")) $("exclMenu").open = false; });
+window.applyExcl(); window.markExcl();
+
 // ---------- "Where to go next": missing Pokémon grouped by catch spot ----------
 function nextGames(t) {
   if (t.living) return (g) => LOCATIONS.games[g][0] === t.g.gen && !LOCATIONS.games[g][2];
@@ -2237,6 +2278,7 @@ window.appBack = () => {
   if ($("menu").open) { $("menu").close(); return true; }
   if (!$("details").hidden) { closeDetails(); return true; }
   if (!$("searchBar").hidden) { closeSearch(); return true; }
+  if ($("exclMenu").open) { $("exclMenu").open = false; return true; }
   if (Date.now() - backAt < 2000) { backAt = 0; return false; }
   backAt = Date.now();
   toast("Press back again to leave the app");

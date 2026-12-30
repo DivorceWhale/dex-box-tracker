@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#d63c3c">
   <title>Dex Box Tracker</title>
-  <link rel="stylesheet" href="style.css?v=24">
+  <link rel="stylesheet" href="style.css?v=25">
 </head>
 <body>
   <header class="top">
@@ -60,6 +60,13 @@
       <label for="spriteSel">Sprites</label>
       <select id="spriteSel"></select>
       <button id="offlineBadge" class="offline-badge" title="Offline sprites"></button>
+    </div>
+    <div id="exclRow" class="excl-row" hidden>
+      <span>Exclusives</span>
+      <details id="exclMenu" class="excl-menu">
+        <summary title="Only show Pokémon you can't get in every version"><span id="exclText"></span></summary>
+        <div id="exclList" class="excl-list"></div>
+      </details>
     </div>
     <label class="toggle game-only" id="gameOnlyRow" hidden>
       <input type="checkbox" id="gameOnly">
@@ -190,15 +197,15 @@
     </div>
   </div>
 
-  <script src="capacitor.js?v=20261230110841"></script>
-  <script src="pokemon.js?v=20261230110841"></script>
-  <script src="sprite-availability.js?v=20261230110841"></script>
-  <script src="forms.js?v=20261230110841"></script>
-  <script src="living.js?v=20261230110841"></script>
-  <script src="offline.js?v=20261230110841"></script>
-  <script src="details.js?v=20261230110841"></script>
+  <script src="capacitor.js?v=20261230111307"></script>
+  <script src="pokemon.js?v=20261230111307"></script>
+  <script src="sprite-availability.js?v=20261230111307"></script>
+  <script src="forms.js?v=20261230111307"></script>
+  <script src="living.js?v=20261230111307"></script>
+  <script src="offline.js?v=20261230111307"></script>
+  <script src="details.js?v=20261230111307"></script>
   <script src="catchable.js?v=4"></script>
-  <script src="breeding.js?v=20261230110841"></script>
-  <script src="app.js?v=21"></script>
+  <script src="breeding.js?v=20261230111307"></script>
+  <script src="app.js?v=22"></script>
 </body>
 </html>
