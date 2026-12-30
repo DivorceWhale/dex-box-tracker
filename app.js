@@ -112,7 +112,7 @@ function writeStore(key, value) {
 }
 // Settings that follow you between the phone app and the website (saved through the sheet script).
 const BASE_SYNCED_SETTINGS = ["dexBoxTracker.sprites", "dexBoxTracker.gameOnly", "dexBoxTracker.game",
-  "dexBoxTracker.forms", "dexBoxTracker.colors", "dexBoxTracker.missingOnly", "dexBoxTracker.catchOnly", "dexBoxTracker.genOnly", "dexBoxTracker.exclOnly", "dexBoxTracker.bestOdds", "dexBoxTracker.underLevel", "dexBoxTracker.pctMode", "dexBoxTracker.nextBest"];
+  "dexBoxTracker.forms", "dexBoxTracker.colors", "dexBoxTracker.missingOnly", "dexBoxTracker.catchOnly", "dexBoxTracker.genOnly", "dexBoxTracker.exclOnly", "dexBoxTracker.compact", "dexBoxTracker.bestOdds", "dexBoxTracker.underLevel", "dexBoxTracker.pctMode", "dexBoxTracker.nextBest"];
 // Box layout (4 side by side) only syncs if you turn that on (on each device that should follow it).
 const LAYOUT_KEY = "dexBoxTracker.layout", LAYOUT_SYNC_KEY = "dexBoxTracker.layoutSync";
 const syncedSettings = () => {
@@ -812,6 +812,8 @@ function goToPokemon(id) {
   const slot = boxesEl.querySelector(`.slot[data-id="${id}"]`) || boxesEl.querySelector(`.slot[data-base="${id}"]`);
   if (!slot) return;
   slot.closest(".box")?.classList.add("keep");
+  boxesEl.querySelectorAll(".slot.peek").forEach((x) => x.classList.remove("peek"));
+  slot.classList.add("peek");   // Hide empty gaps: show the searched one even if a filter hides it
   setHeaderHeight();
   slot.scrollIntoView({ behavior: "smooth", block: "center" });
   // Highlight the box it lands on: a bright pulsing outline that stays a few seconds (or until the next search).
@@ -1388,6 +1390,17 @@ genEl.addEventListener("change", () => {
   markGen();
 });
 
+// "Hide empty gaps": while any filter is on, the Pokémon left close up into one list instead of staying in their
+// boxes. All CSS (body.compact); the switch itself only shows while a filter is on. One setting for every tab.
+const COMPACT_KEY = "dexBoxTracker.compact";
+function applyCompact() {
+  const on = readStore(COMPACT_KEY, true) !== false;
+  $("compactOn").checked = on;
+  document.body.classList.toggle("compact", on);
+}
+applyCompact();
+$("compactOn").addEventListener("change", (e) => { writeStore(COMPACT_KEY, e.target.checked); applyCompact(); });
+
 // ---------- backup menu ----------
 function toast(msg) {
   const t = $("toast");
@@ -1550,7 +1563,8 @@ function howToGet(id, t, fits) {
   const caughtIn = (k) => (CATCHABLE.at[k] || []).some(fits);
   if (caughtIn(key) || (!regional && caughtIn(String(sp)))) return [catchKind(id, key, sp, regional, fits)];
   const info = DETAILS.sp[sp];
-  if (info && info.f) return [tradeOnly(id) ? "trade" : "evolve"];
+  // Only if the earlier stage exists in this generation (Mr. Mime and Jynx had no baby form in Gen 1).
+  if (info && info.f && info.f <= GENS[t.g.gen - 1].end) return [tradeOnly(id) ? "trade" : "evolve"];
   // The first stage (or a baby): bred, if this game has breeding and it can hatch from an Egg.
   const game = t.game && ({ ioa: "swsh", ct: "swsh", kitakami: "sv", blueberry: "sv" }[t.game.id] || t.game.id);
   if (!BR(sp) || (!t.living && (t.g.gen < 2 || NO_BREEDING.has(game)))) return ["other"];
@@ -1587,7 +1601,60 @@ function leftStatsHtml(t) {
       <div class="left-mons">${list.map(([id, sub]) => `<button class="left-mon${sub === "tradein" ? " tradein" : ""}" data-id="${id}" data-t="${esc(t.key)}"${
         sub === "tradein" ? ` title="Trade one in first, then breed it"` : ""}>${esc(nameOf(id))}</button>`).join("")}</div></details>`;
   }
-  return html + `</div>`;
+  return html + `</div>` + shoppingHtml([...groups.evolve, ...groups.trade].map(([id]) => id), t);
+}
+// What the evolutions still needed take: items (counted), trades, levels, friendship...
+// Conditions that belong to a regional form but aren't tagged with its region in the data.
+const REGIONAL_EVO = { 20: "at night", 28: "Ice Stone", 38: "Ice Stone", 53: "friendship", 80: "Galarica", 101: "Leaf Stone", 199: "Galarica", 555: "Ice Stone" };
+// Place evolutions list every generation's spots in the data; keep just this one's.
+const EVO_PLACES = [
+  [/Chargestone/, { 4: "Mt. Coronet", 5: "Chargestone Cave", 6: "Route 13 (X/Y) / New Mauville (OR/AS)", 7: "Vast Poni Canyon / Blush Mountain", 8: "Mt. Coronet" }],
+  [/Pinwheel/, { 4: "Eterna Forest", 5: "Pinwheel Forest", 6: "Route 20 (X/Y) / Petalburg Woods (OR/AS)", 7: "Lush Jungle", 8: "Eterna Forest" }],
+  [/Twist Mountain/, { 4: "Route 217", 5: "Twist Mountain", 6: "Frost Cavern (X/Y) / Shoal Cave (OR/AS)", 7: "Mount Lanakila", 8: "Route 217" }],
+];
+function evoCondition(id, t) {   // how it evolves in this tab's games, e.g. "Trade holding Metal Coat"
+  const sp = +speciesOf(id), info = DETAILS.sp[sp], tag = /\[(Alola|Galar|Hisui|Paldea)\]/;
+  const region = { Alolan: "Alola", Galarian: "Galar", Hisuian: "Hisui", Paldean: "Paldea" }[nameOf(id).split(" ")[0]];
+  let list = info.e.filter((c) => region && c.includes(`[${region}]`));
+  if (!list.length) list = info.e.filter((c) => !tag.test(c) && (!REGIONAL_EVO[sp] || c.includes(REGIONAL_EVO[sp]) === !!region));
+  if (!list.length) list = info.e;
+  const inGen = (c) => {
+    const m = c.match(/\(((?:Gen \d[^()]*))\)$/);
+    return !m || m[1].split(",").some((x) => { const [a, b] = (x.match(/\d/g) || []).map(Number); return x.includes("+") ? t.g.gen >= a : t.g.gen >= a && t.g.gen <= (b || a); });
+  };
+  // "Use Metal Coat (Gen 8)" and the Linking Cord are how Legends: Arceus does trade / held-item evolutions.
+  const arceus = (c) => /^Use .*\(Gen 8\)$/.test(c), pla = t.game && t.game.id === "pla";
+  const now = list.filter(inGen);
+  const pick = (pla && now.find(arceus)) || now.find((c) => !arceus(c)) || list[0];
+  return pick.replace(/ \(Gen \d[^()]*\)$/, "").replace(/ \[\w+\]/, "");
+}
+function shoppingHtml(ids, t) {
+  if (!ids.length) return "";
+  const items = new Map(), ways = new Map();
+  const add = (map, k, id, note) => { if (!map.has(k)) map.set(k, []); map.get(k).push([id, note]); };
+  for (const id of ids) {
+    const c = evoCondition(id, t), plain = c.replace(/ — .*$/, "");
+    const item = !/ times/.test(c) && (c.match(/^Use (.+?)(?: during the day| at night| under .*)?(?: \((?:fe)?male\))?$/) || c.match(/holding ([A-Z].+?)(?: during the day| at night)?$/));
+    const note = plain.replace(/^Use .+?(?= during| at night| under| \(|$)/, "").replace(/ ?holding [A-Z].+?(?= during| at night|$)/, "").trim();
+    if (item) add(items, item[1], id, note);
+    if (/^Trade/.test(c)) add(ways, "⇄ Trade", id, plain.replace(/^Trade ?/, ""));
+    else if (!item) {
+      if (/^Level \d+/.test(c)) add(ways, "⬆ Just level up", id, plain.replace("Level", "Lv"));
+      else if (/friendship|affection/.test(c)) add(ways, "💛 High friendship", id, plain.replace(/^Level up (with high friendship ?)?/, ""));
+      else if (/^Level up knowing/.test(c)) add(ways, "📖 Level up knowing a move", id, plain.replace("Level up knowing ", ""));
+      else if (/^Level up at/.test(c)) add(ways, "📍 Level up at a certain place", id, EVO_PLACES.find(([re]) => re.test(c))?.[1][t.g.gen] || plain.replace("Level up at ", ""));
+      else add(ways, "✦ Something special", id, plain);
+    }
+  }
+  const lv = (n) => +(n.match(/^Lv (\d+)/) || [])[1] || 0;
+  const row = ([k, list], pre = "", suf = "") => `<details class="left-kind"><summary><span>${pre}${esc(k)}</span><b>${suf}${list.length}</b></summary><div class="left-mons">${
+    list.sort((a, b) => lv(a[1]) - lv(b[1])).map(([id, note]) => `<button class="left-mon" data-id="${id}" data-t="${esc(t.key)}">${esc(nameOf(id))}${note ? ` <small>${esc(note)}</small>` : ""}</button>`).join("")}</div></details>`;
+  const by = (a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]);
+  const total = [...items.values()].reduce((n, l) => n + l.length, 0);
+  return `<h4 class="sub-head shop-head">Evolution shopping list</h4>
+    <p class="det-none">${ids.length} left to evolve${total ? `, ${total} item${total === 1 ? "" : "s"} to collect` : ""}. Tap a row to see who it's for.</p>
+    <div class="left-kinds">${[...items].sort(by).map((x) => row(x, "", "×")).join("")}</div>
+    ${ways.size ? `<p class="det-none shop-sub">${items.size ? "And for the evolutions themselves:" : ""}</p><div class="left-kinds">${[...ways].sort(by).map((x) => row(x)).join("")}</div>` : ""}`;
 }
 $("statsBody").addEventListener("change", (e) => {
   if (e.target.id !== "leftTab") return;
@@ -1928,6 +1995,7 @@ async function pullSettings() {
   formSettings = readStore(FORMS_KEY, { on: true, gens: {} });
   colorSettings = readStore(COLORS_KEY, { on: true, gens: {} });
   applyLayout();
+  applyCompact();
   showTracker(trackerFor(currentGen));
   toast("Settings updated from your other device");
 }

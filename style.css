@@ -561,3 +561,26 @@ dialog .link-btn { background: none !important; border: 0 !important; color: var
 .excl-list label span { flex: 1; }
 .excl-list input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
 .excl-list .ver-tag { font-size: .65rem; padding: 2px 5px; }
+
+/* Hide empty gaps: with a filter on, the boxes dissolve and what's left closes up into one list */
+body:not(.missing-only, .catch-only, .gen-only, .excl-only) #compactWrap { display: none; }
+body.compact:is(.missing-only, .catch-only, .gen-only, .excl-only) {
+  & main #boxes { display: grid; grid-template-columns: repeat(var(--cols, 6), minmax(0, 1fr)); gap: 5px; align-items: start;
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px; }
+  & main #boxes::after { grid-column: 1 / -1; }
+  & .box, & .grid { display: contents; }
+  & .box-head, & .slot.empty, & .slot.uncatch, & .slot.offgen, & .slot.offver { display: none; }
+  & .jump-row label, & #boxJump { display: none; }
+  & .slot.gen-start::before { display: none; }   /* the Pokémon it marks may be hidden */
+  & .slot.gen-start { border-left: 2px solid transparent; }
+}
+body.compact.missing-only .slot.done:not(.keep) { display: none; }
+body.compact:is(.missing-only, .catch-only, .gen-only, .excl-only) .slot.peek { display: flex; visibility: visible; }
+body.compact.missing-only .slot.done.peek:not(.keep) { display: flex; visibility: visible; }
+@media (min-width: 700px) {
+  body.compact:is(.missing-only, .catch-only, .gen-only, .excl-only) main #boxes { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
+}
+/* Evolution shopping list */
+.shop-head { margin-top: 18px; }
+.shop-sub { margin-top: 10px; }
+.left-mon small { color: var(--muted); }
