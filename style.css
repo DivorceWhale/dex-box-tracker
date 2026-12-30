@@ -544,7 +544,6 @@ dialog .link-btn { background: none !important; border: 0 !important; color: var
 .excl-only .slot.offver { visibility: hidden; }
 .excl-only .box.all-off { display: none; }
 .excl-only.missing-only .box.catch-full:not(.keep) { display: none; }
-.excl-only .box-all { visibility: hidden; }   /* "All" would also mark the hidden Pokémon */
 .excl-only #boxes:not(:has(.box:not(.all-off)))::after {
   content: "No version exclusives here"; display: block; text-align: center; color: var(--muted); padding: 40px 0;
 }

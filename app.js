@@ -577,16 +577,18 @@ function renderCounts() {
   $("overallFill").style.width = `${(finished / shown.length) * 100}%`;
 }
 
+// Hidden by Catchable only, this gen's Pokémon only or Exclusives.
+const filteredOut = (s) => s.classList.contains("uncatch") || s.classList.contains("offgen") || s.classList.contains("offver");
 function updateBox(boxEl) {
   const slots = [...boxEl.querySelectorAll(".slot[data-id]")];
   const got = slots.filter((s) => done.has(+s.dataset.id)).length, size = slots.length;
   boxEl.classList.toggle("full", got === size);
   // Catchable only + Missing only: nothing left here that can be caught.
-  const off = (s) => s.classList.contains("uncatch") || s.classList.contains("offgen") || s.classList.contains("offver");
-  boxEl.classList.toggle("catch-full", slots.every((s) => off(s) || done.has(+s.dataset.id)));
-  boxEl.classList.toggle("all-off", slots.every(off));   // every Pokémon here is hidden by some filter
+  boxEl.classList.toggle("catch-full", slots.every((s) => filteredOut(s) || done.has(+s.dataset.id)));
+  boxEl.classList.toggle("all-off", slots.every(filteredOut));   // every Pokémon here is hidden by some filter
   boxEl.querySelector(".count").textContent = `${got}/${size}`;
-  boxEl.querySelector(".box-all").textContent = got === size ? "Clear" : "All";
+  const seen = slots.filter((s) => !filteredOut(s));   // the All button only covers these
+  boxEl.querySelector(".box-all").textContent = seen.every((s) => done.has(+s.dataset.id)) ? "Clear" : "All";
 }
 
 function afterChange(boxEl) {
@@ -969,7 +971,8 @@ boxesEl.addEventListener("click", (e) => {
     return;
   }
   if (e.target.closest(".box-all")) {
-    const slots = [...boxEl.querySelectorAll(".slot[data-id]")];
+    const slots = [...boxEl.querySelectorAll(".slot[data-id]")].filter((s) => !filteredOut(s));   // never touch hidden Pokémon
+    if (!slots.length) return;
     const allDone = slots.every((s) => done.has(+s.dataset.id));
     Undo.remember(slots.map((s) => +s.dataset.id), `${boxEl.querySelector("h3").firstChild.textContent} ${allDone ? "cleared" : "all caught"}`);
     for (const s of slots) {
