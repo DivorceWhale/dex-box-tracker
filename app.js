@@ -1556,8 +1556,11 @@ const LEFT_KINDS = [
   ["wormhole", "🌌 Ultra Wormhole only", "Only through Ultra Wormholes in Ultra Space"],
   ["ring", "⭕ Hoopa rings only", "Legendaries from the mysterious rings and sky rifts (Omega Ruby/Alpha Sapphire)"],
   ["ramanas", "🗿 Ramanas Park only", "Only with a slate in Ramanas Park"],
-  ["raid", "⭐ Max Raids only", "Only in Max Raids / Dynamax Adventures"],
-  ["tera", "💎 Tera Raids only", "Only in 1–6★ Tera Raid Battles (not counting 7★ event raids)"],
+  // Raids go by the lowest star rank the Pokémon appears at (most are in the higher ones too).
+  ...[1, 2, 3, 4, 5].map((n) => [`raid${n}`, `⭐ ${n}★ Max Raids only`, `Only in Max Raids, starting at ${n}★ (Lv. ${n * 10 + 5}–${n * 10 + 10})`]),
+  ["raid", "⭐ Max Raids only", "Only in Max Raids (star rank unknown)"],
+  ["dyna", "🏔 Dynamax Adventures only", "Only in Dynamax Adventures (Max Lair, Crown Tundra)"],
+  ...[1, 2, 3, 4, 5, 6].map((n) => [`tera${n}`, `💎 ${n}★ Tera Raids only`, `Only in Tera Raids, starting at ${n}★${n === 6 ? " (black crystals)" : ""}`]),
   ["treat", "🍪 Snacksworth treats only", "Only with a treat from Snacksworth at Blueberry Academy"],
   ["distortion", "🌀 Space-time distortion only", "Only in space-time distortions (some also in massive mass outbreaks)"],
   ["roam", "🏃 Roaming only", "Only as a roaming Pokémon"],
@@ -1574,7 +1577,7 @@ const LEFT_KINDS = [
 const KIND_SHORT = Object.fromEntries(LEFT_KINDS.map(([k, name]) => [k, name.replace(/^\S+ /, "").replace(/ only$/, "")]));
 const FOSSIL_MONS = new Set([138, 140, 142, 345, 347, 408, 410, 564, 566, 696, 698, 880, 881, 882, 883]);
 // Which special method a catch spot needs ("" = an ordinary one).
-function specialOf(gameLabel, place, how, when = "", sp = 0) {
+function specialOf(gameLabel, place, how, when = "", sp = 0, lv = 0) {
   if (/\(to |^Colosseum$|^XD$/.test(gameLabel)) return "side";
   if (how === "Hidden grotto") return "grotto";
   if (/^SOS/.test(how)) return "sos";
@@ -1586,9 +1589,10 @@ function specialOf(gameLabel, place, how, when = "", sp = 0) {
   if (how === "Honey tree") return "honey";
   if (/^DexNav/.test(how)) return "dexnav";
   if (/^Friend Safari/.test(place)) return "safari";
-  if (how === "Max Raid" || how === "Dynamax adventure") return "raid";
+  if (how === "Max Raid") return lv ? `raid${Math.max(1, Math.min(5, Math.floor((lv - 5) / 10)))}` : "raid";   // Lv. 15-20 = 1★ ... 55-60 = 5★
+  if (how === "Dynamax adventure") return "dyna";
   if (/^Roaming/.test(how)) return "roam";
-  if (/^Tera Raid/.test(how)) return "tera";
+  if (/^Tera Raid/.test(how)) return `tera${how.match(/\d/)[0]}`;
   if (how === "Space-time distortion" || how === "Massive mass outbreak") return "distortion";
   if (/^Resident/.test(when)) return "forest";
   if (how === "Headbutt") return "headbutt";
@@ -1625,14 +1629,21 @@ function catchKind(id, key, sp, regional, fits) {
   const kinds = new Set();
   for (const [g, lines] of entries) {
     if (!fits(g)) continue;
-    for (const l of lines) for (const [how, , , , when] of l[1]) {
+    for (const l of lines) for (const [how, , lv, , when] of l[1]) {
       if (/^Trade/.test(how)) continue;
-      const k = specialOf(LOCATIONS.games[g][1], l[0], how, when || "", sp);
+      const k = specialOf(LOCATIONS.games[g][1], l[0], how, when || "", sp, lv);
       if (!k) return ["catch"];   // somewhere ordinary
       kinds.add(k);
     }
   }
-  return kinds.size ? LEFT_KINDS.map(([k]) => k).filter((k) => kinds.has(k)) : ["catch"];
+  if (!kinds.size) return ["catch"];
+  const seen = new Set();   // only the lowest star rank of each kind of raid
+  return LEFT_KINDS.map(([k]) => k).filter((k) => {
+    const raid = /^(raid|tera)/.exec(k);
+    if (!kinds.has(k) || (raid && seen.has(raid[0]))) return false;
+    if (raid) seen.add(raid[0]);
+    return true;
+  });
 }
 // The games Stats looks in. Living Dex tabs: all of that generation's games, and every game for regional forms.
 const statFits = (t, id, fits) => !t.living ? fits : regionOf(id) ? () => true : (g) => CATCHABLE.games[g][0] === t.g.gen;
