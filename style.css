@@ -228,9 +228,8 @@ body.boxes-grid #boxes::after { grid-column: 1 / -1; }
 .missing-only .slot.done:not(.keep) { visibility: hidden; }   /* "keep" = caught since Missing only was last switched on */
 /* Missing only: skip boxes with nothing left to catch ("keep" = just finished by a tap, or jumped to). */
 .missing-only .box.full:not(.keep) { display: none; }
-.missing-only #boxes:not(:has(.box:not(.full), .box.keep))::after {
-  content: "Nothing missing here 🎉"; display: block; text-align: center; color: var(--muted); padding: 40px 0;
-}
+.missing-only .box.catch-full:not(.keep), .box.all-off { display: none; }   /* nothing left in it with the filters that are on */
+#boxes.nothing::after { content: attr(data-empty); display: block; text-align: center; color: var(--muted); padding: 40px 0; }
 
 /* Menu */
 dialog {
@@ -489,10 +488,6 @@ dialog .link-btn { background: none !important; border: 0 !important; color: var
 /* Catchable only (National side): hide Pokémon that can't be caught in this tab's games. */
 .catch-only .slot.uncatch { visibility: hidden; }
 .catch-only .box.nocatch { display: none; }
-.catch-only.missing-only .box.catch-full:not(.keep) { display: none; }
-.catch-only #boxes:not(:has(.box:not(.nocatch)))::after {
-  content: "Nothing catchable here"; display: block; text-align: center; color: var(--muted); padding: 40px 0;
-}
 .gen-toggles { display: flex; flex-direction: column; align-items: stretch; gap: 2px; flex-shrink: 0;
   background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 4px 10px; align-self: center; }
 .gen-toggles .toggle { padding: 4px 0; gap: 8px; }
@@ -501,7 +496,6 @@ dialog .link-btn { background: none !important; border: 0 !important; color: var
 #genOnlyWrap[hidden] { display: none; }
 .gen-only .slot.offgen { visibility: hidden; }
 .gen-only .box.nogen { display: none; }
-.gen-only.missing-only .box.catch-full:not(.keep) { display: none; }
 .det-best { margin: -2px 0 8px; display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .det-best small { opacity: .75; }
 .under-tag { font-size: .7rem; color: #3ddc84; white-space: nowrap; }
@@ -542,11 +536,6 @@ dialog .link-btn { background: none !important; border: 0 !important; color: var
 /* "Exclusives" dropdown: only show version exclusives of the ticked games */
 .excl-row[hidden] { display: none; }
 .excl-only .slot.offver { visibility: hidden; }
-.excl-only .box.all-off { display: none; }
-.excl-only.missing-only .box.catch-full:not(.keep) { display: none; }
-.excl-only #boxes:not(:has(.box:not(.all-off)))::after {
-  content: "No version exclusives here"; display: block; text-align: center; color: var(--muted); padding: 40px 0;
-}
 .excl-row { display: flex; align-items: center; gap: 8px; margin: 8px 0; font-size: .82rem; color: var(--muted); }
 .excl-menu { position: relative; flex: 1; min-width: 0; max-width: 320px; }
 .excl-menu summary { display: flex; justify-content: space-between; align-items: center; gap: 8px; list-style: none; cursor: pointer; font-size: .9rem;
@@ -596,11 +585,6 @@ body:not(.compact) .box:has(.slot.peek) { display: block !important; }
 .evo-tag { color: #2f6fd6; }
 @media (prefers-color-scheme: dark) { .evo-tag { color: #8fbaff; } }
 .evo-only .slot.noevo { visibility: hidden; }
-.evo-only .box.all-off { display: none; }
-.evo-only.missing-only .box.catch-full:not(.keep) { display: none; }
-.evo-only #boxes:not(:has(.box:not(.all-off)))::after {
-  content: "Nothing can evolve right now"; display: block; text-align: center; color: var(--muted); padding: 40px 0;
-}
 /* Where to go: "How" filter and the clock */
 .next-how { display: flex; align-items: center; gap: 8px; margin: 8px 0; font-size: .82rem; color: var(--muted); }
 .next-how select { flex: 1; min-width: 0; font-size: .9rem; padding: 8px 10px; }

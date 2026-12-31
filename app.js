@@ -561,7 +561,7 @@ function renderGameTabs() {
   gameTabsEl.innerHTML = games.map((gm) => {
     const t = trackerByKey(`${prefixOf(dexMode)}${currentGen}:${gm.id}`);
     return `<button class="game-tab${t === cur ? " active" : ""}${isComplete(t) ? " complete" : ""}" data-key="${t.key}">
-      <span>${gm.name}</span><small>${gotOf(t)}/${t.ids.length}</small></button>`;
+      <span>${gm.name}</span><small>${gotOf(t)}/${targetIds(t).length}</small></button>`;
   }).join("");
 }
 
@@ -642,7 +642,21 @@ function renderCounts() {
 
 // Hidden by Catchable only, this gen's Pokémon only, Exclusives or Can evolve now.
 const filteredOut = (s) => s.classList.contains("noevo") || s.classList.contains("uncatch") || s.classList.contains("offgen") || s.classList.contains("offver");
+// Nothing on screen with these filters: say so instead of leaving it blank. Worked out once after a batch of changes.
+function markEmpty() {
+  clearTimeout(markEmpty.timer);
+  markEmpty.timer = setTimeout(() => {
+    const has = (c) => document.body.classList.contains(c), on = ["missing-only", "catch-only", "gen-only", "excl-only", "evo-only"].filter(has);
+    const seen = (s) => s.classList.contains("peek") || (!filteredOut(s) && !(has("missing-only") && s.classList.contains("done") && !s.classList.contains("keep")));
+    const none = on.length > 0 && ![...boxesEl.querySelectorAll(".slot[data-id]")].some(seen)
+      && (has("compact") || !boxesEl.querySelector(".box.keep:not(.all-off)"));
+    boxesEl.classList.toggle("nothing", none);
+    if (none) boxesEl.dataset.empty = on.length > 1 ? "Nothing matches these filters" : { "missing-only": "Nothing missing here 🎉", "catch-only": "Nothing catchable here",
+      "gen-only": "Nothing from this generation here", "excl-only": "No version exclusives here", "evo-only": "Nothing can evolve right now" }[on[0]];
+  }, 0);
+}
 function updateBox(boxEl) {
+  markEmpty();
   const slots = [...boxEl.querySelectorAll(".slot[data-id]")];
   const got = slots.filter((s) => done.has(+s.dataset.id)).length, size = slots.length;
   boxEl.classList.toggle("full", got === size);
@@ -889,7 +903,8 @@ function goToPokemon(id) {
   void slot.offsetWidth;   // restart the animation
   slot.classList.add("found");
   clearTimeout(goToPokemon.timer);
-  goToPokemon.timer = setTimeout(() => slot.classList.remove("found", "peek"), 6000);
+  goToPokemon.timer = setTimeout(() => { slot.classList.remove("found", "peek"); markEmpty(); }, 6000);
+  markEmpty();
 }
 
 function runSearch() {
@@ -1354,7 +1369,7 @@ async function closeDetails() {
   if (!r) { $("details").hidden = true; return; }
   nextQuery = r.query;
   await renderNext(r.t, true);
-  document.querySelectorAll(".next-list > details").forEach((d) => { d.open = r.open.includes(d.dataset.key || d.dataset.place); });
+  document.querySelectorAll(".next-list > details").forEach((d) => { if (r.open.includes(placeKey(d))) openPlace(d); });
   nextCard().scrollTop = r.scroll;
   // Marking one caught shrinks and re-sorts the places: keep the place you were in at the same height on screen
   // (or, if it's finished and gone, the next one down).
@@ -1380,7 +1395,10 @@ $("details").addEventListener("click", (e) => {
     nextCard().scrollTop = 0;
   }
   const go = e.target.closest(".loc-go");     // a catch spot in details → that place in "Where to go next"
-  if (go) { nextReturn = null; nextQuery = ""; nextMethod = ""; nextFocus = { key: `${go.dataset.g}|${go.dataset.place}`, place: go.dataset.place }; renderNext(trackerByKey(go.dataset.t) || cur); }
+  if (go) { nextReturn = null; nextQuery = ""; nextMethod = ""; nextFocus = { key: `${go.dataset.g}|${go.dataset.place}`, place: go.dataset.place };
+    const t = trackerByKey(go.dataset.t) || cur;
+    nextAll = !!t.living && !t.g.home && !nextGames(t)(+go.dataset.g);   // a spot in another generation's game
+    renderNext(t); }
 });
 
 // "Missing only" is remembered per tab (each dex / game tab has its own), e.g. { "homeall": true }.
@@ -1400,6 +1418,8 @@ missingEl.addEventListener("change", () => {
   writeStore(MISSING_KEY, tabs);
   document.body.classList.toggle("missing-only", missingEl.checked);
   boxesEl.querySelectorAll(".box.keep, .slot.keep").forEach((b) => b.classList.remove("keep"));
+  window.markEvo?.();   // those were also kept in "Can evolve now"
+  markEmpty();
 });
 
 // "Catchable only" (National side, per tab like Missing only): hide Pokémon with no place to catch or
@@ -1490,7 +1510,7 @@ function applyCompact() {
   document.body.classList.toggle("compact", on);
 }
 applyCompact();
-$("compactOn").addEventListener("change", (e) => { writeStore(COMPACT_KEY, e.target.checked); applyCompact(); });
+$("compactOn").addEventListener("change", (e) => { writeStore(COMPACT_KEY, e.target.checked); applyCompact(); markEmpty(); });
 
 // ---------- backup menu ----------
 function toast(msg) {
@@ -1704,10 +1724,17 @@ function specialOf(gameLabel, place, how, when = "", sp = 0, lv = 0) {
   if (/^(Morning|Day|Morning\/Day)$/.test(when)) return "day";
   return "";
 }
+// Forms without spots of their own in these games are caught as the regular Pokémon (Rotom, then changed to Heat Rotom).
+// Not regional forms, and not Dusk Lycanroc (only from an Own Tempo Rockruff).
+const asRegular = (id) => !REGIONAL_FORM.test(nameOf(id)) && !/^Dusk Lycanroc/.test(nameOf(id));
+function spotsOf(id, fits) {
+  const own = LOCATIONS.at[catchKey(id)] || [];
+  return !asRegular(id) || own.some(([g]) => fits(g)) ? own : LOCATIONS.at[speciesOf(id)] || own;
+}
 // ["catch"], or the special methods its catch spots in these games need (SOS, Hidden Grotto...), easiest first.
 function catchKind(id, key, sp, regional, fits) {
   if (typeof LOCATIONS === "undefined") return ["catch"];
-  const entries = LOCATIONS.at[key] || (!regional && LOCATIONS.at[sp]) || [];
+  const entries = spotsOf(id, fits);
   const kinds = new Set(), seasons = new Set();
   for (const [g, lines] of entries) {
     if (!fits(g)) continue;
@@ -1733,7 +1760,7 @@ function catchKind(id, key, sp, regional, fits) {
 const statFits = (t, id, fits) => !t.living ? fits : regionOf(id) ? () => true : (g) => CATCHABLE.games[g][0] === t.g.gen;
 function howToGet(id, t, fits) {
   fits = statFits(t, id, fits);
-  const sp = +speciesOf(id), key = catchKey(id), regional = REGIONAL_FORM.test(nameOf(id));
+  const sp = +speciesOf(id), key = catchKey(id), regional = !asRegular(id);
   const caughtIn = (k) => (CATCHABLE.at[k] || []).some(fits);
   if (caughtIn(key) || (!regional && caughtIn(String(sp)))) {
     const [kind, ...also] = catchKind(id, key, sp, regional, fits);
@@ -2488,13 +2515,23 @@ document.addEventListener("click", (e) => { if (e.target.isConnected && !e.targe
 window.applyExcl(); window.markExcl();
 
 // ---------- "Where to go next": missing Pokémon grouped by catch spot ----------
+// Which games "Where to go" looks in for one Pokémon. HOME: its section's games. Living tabs: that generation's games, and
+// every game for regional forms (like Stats); all of them on Living HOME, or after tapping another generation's catch spot.
+let nextAll = false;
+const EVERY_GAME = () => true;
+function nextFits(t) {
+  if (t.composite) { const bySec = new Map(); return (id) => { const s = secOf(id); if (!bySec.has(s)) bySec.set(s, nextGames(trackerByKey(SECTION_KEYS[s]))); return bySec.get(s); }; }
+  if (t.living && (t.g.home || nextAll)) return () => EVERY_GAME;
+  const base = nextGames(t);
+  return (id) => t.living && regionOf(id) ? EVERY_GAME : base;
+}
 function nextGames(t) {
   if (t.living) return (g) => LOCATIONS.games[g][0] === t.g.gen;
   return t.game ? (g) => locGameMatch(t.game.id, LOCATIONS.games[g][2]) : (g) => LOCATIONS.games[g][0] === t.g.gen && !LOCATIONS.games[g][2];
 }
 const NEXT_BEST_KEY = "dexBoxTracker.nextBest", NEXT_UNDER_KEY = "dexBoxTracker.nextUnder";
 // method = open it already filtered to one way of catching (from the Stats groups).
-function openNext(t, method = "") { nextQuery = ""; nextReturn = null; nextStops = 5; nextMethod = method; renderNext(t); }
+function openNext(t, method = "") { nextQuery = ""; nextReturn = null; nextStops = 5; nextMethod = method; nextAll = false; renderNext(t); }
 $("nextBtn").addEventListener("click", () => openNext(cur));
 // The "How" filter: every way a catch spot counts as. A Super Rod spot is "superrod" and "water"; grass at night is "night" and "wild".
 let nextMethod = "";
@@ -2529,11 +2566,10 @@ function availableNow(when, g, vs, t) {
   return (!times || times.includes(nextClock.time || phoneTime(LOCATIONS.games[g][0], moon)))
     && (!days || days.includes(nextClock.day || phoneDay())) && (!seasons || seasons.includes(nextClock.season || phoneSeason()));
 }
-function clockKinds(fits) {   // which clocks matter in this tab's games
-  const all = new Set();
-  for (const entries of Object.values(LOCATIONS.at)) for (const [g, lines] of entries) if (fits(g)) for (const l of lines) for (const w of l[1]) if (w[4]) all.add(w[4]);
-  const has = (re) => [...all].some((w) => re.test(w));
-  return { times: ["Morning", "Day", "Night"].filter((x) => has(new RegExp(`\\b${x}\\b`))), days: has(/[a-z]day\b/), seasons: has(/Spring|Summer|Autumn|Winter/) };
+const TIMES = ["Morning", "Day", "Night"];
+function clockKinds(whens, gens) {   // which clocks matter for what's missing; gens = the generations with time-of-day spots
+  const has = (re) => [...whens].some((w) => re.test(w));
+  return { times: TIMES.filter((x) => has(new RegExp(`\\b${x}\\b`))), days: has(/[a-z]day\b/), seasons: has(/Spring|Summer|Autumn|Winter/), gens };
 }
 function clockHtml(t, kinds, on) {
   if (!kinds.times.length && !kinds.days && !kinds.seasons) return "";
@@ -2542,8 +2578,8 @@ function clockHtml(t, kinds, on) {
   const what = [kinds.times.length && "time", kinds.days && "day", kinds.seasons && "season"].filter(Boolean);
   return `<label class="toggle"><input type="checkbox" id="nextNow"${on ? " checked" : ""}><span>Available now <small>(hides spots the ${
     what.length > 1 ? `${what.slice(0, -1).join(", ")} or ${what.at(-1)}` : what[0]} rules out)</small></span></label>${on ? `<div class="next-clock">${
-    kinds.times.length ? pick("time", phoneTime(t.g.gen, playingMoon(t)), kinds.times) : ""}${kinds.days ? pick("day", phoneDay(), DAYS) : ""}${
-    kinds.seasons ? pick("season", phoneSeason(), SEASONS) : ""}${t.g.gen === 7 && kinds.times.length ? `<small>Moon and Ultra Moon run 12 hours ahead: pick your game under Best next places.</small>` : ""}</div>` : ""}`;
+    kinds.times.length ? pick("time", kinds.gens.size === 1 ? phoneTime([...kinds.gens][0], playingMoon(t)) : "Time now", kinds.times) : ""}${kinds.days ? pick("day", phoneDay(), DAYS) : ""}${
+    kinds.seasons ? pick("season", phoneSeason(), SEASONS) : ""}${kinds.gens.has(7) ? `<small>Moon and Ultra Moon run 12 hours ahead: pick your game under Best next places.</small>` : ""}</div>` : ""}`;
 }
 $("details").addEventListener("change", (e) => {
   if (e.target.id === "nextMethod") { nextMethod = e.target.value; nextStops = 5; renderNext(nextTab || cur, true); return; }
@@ -2590,7 +2626,7 @@ $("details").addEventListener("change", (e) => {
   if (e.target.value) all[nextTab.key] = LOCATIONS.versions[e.target.value][0]; else delete all[nextTab.key];
   writeStore(NEXT_VER_KEY, all);
   nextStops = 5;
-  if (nextTab.g.gen === 7 && readStore(NEXT_NOW_KEY, false)) renderNext(nextTab, true); else drawBest();   // Moon's clock is 12 hours off
+  if (readStore(NEXT_NOW_KEY, false)) renderNext(nextTab, true); else drawBest();   // Moon's clock is 12 hours off
 });
 $("details").addEventListener("click", (e) => {
   if (e.target.id === "bestMore") { nextStops += 5; drawBest(); return; }
@@ -2599,7 +2635,7 @@ $("details").addEventListener("click", (e) => {
   nextQuery = $("nextSearch").value = ""; filterNext();
   document.querySelectorAll(".next-focus").forEach((d) => d.classList.remove("next-focus"));
   const d = [...document.querySelectorAll(".next-list > details")].find((x) => x.dataset.key === go.dataset.key);
-  if (d) { d.open = true; d.classList.add("next-focus"); d.scrollIntoView({ block: "start" }); }
+  if (d) { openPlace(d); d.classList.add("next-focus"); d.scrollIntoView({ block: "start" }); }
 });
 async function renderNext(t, keepScroll) {
   nextTab = t;
@@ -2611,22 +2647,21 @@ async function renderNext(t, keepScroll) {
     return;
   }
   const bestOnly = readStore(NEXT_BEST_KEY, false), underOnly = readStore(NEXT_UNDER_KEY, false);
-  const fits = nextGames(t), groups = new Map(), nowhere = [], later = [], byMethod = new Map();
-  const kinds = clockKinds(fits), hasClock = kinds.times.length > 0 || kinds.days || kinds.seasons, nowOn = hasClock && readStore(NEXT_NOW_KEY, false);
+  const fitsOf = nextFits(t), groups = new Map(), nowhere = [], later = [], byMethod = new Map();
+  const clockOn = readStore(NEXT_NOW_KEY, false), whens = new Set(), timeGens = new Set();
   const have = progress[t.key], missing = targetIds(t).filter((id) => !have.has(id));   // t isn't always the tab on screen
   for (const id of missing) {
-    const key = catchKey(id), regional = REGIONAL_FORM.test(nameOf(id));
-    const entries = LOCATIONS.at[key] || (!regional && LOCATIONS.at[speciesOf(id)]) || [];
     // Every spot in this tab's games: [game, place, ways (not trades), version tag, its best rate]
-    const spots = [], notNow = [], mine = new Set();
+    const spots = [], notNow = [], mine = new Set(), fits = fitsOf(id), entries = spotsOf(id, fits);
     let any = false;
     for (const [g, lines] of entries) {
       if (!fits(g)) continue;
       for (const l of lines) {
         let ways = l[1].filter(([how]) => !/^Trade/.test(how));
         if (ways.length) any = true;
+        for (const w of ways) if (w[4]) { whens.add(w[4]); if (/\b(Morning|Day|Night)\b/.test(w[4])) timeGens.add(LOCATIONS.games[g][0]); }
         ways = ways.filter((w) => { const m = methodsOf(g, l[0], w, +speciesOf(id)); m.forEach((x) => mine.add(x)); return !nextMethod || m.has(nextMethod); });
-        if (nowOn) ways = ways.filter((w) => availableNow(w[4], g, l[2], t) || !notNow.push(w));
+        if (clockOn) ways = ways.filter((w) => availableNow(w[4], g, l[2], t) || !notNow.push(w));
         if (ways.length) spots.push([g, l, ways, l[4] || "", Math.max(...ways.map((w) => w[1] || 0))]);
       }
     }
@@ -2648,6 +2683,7 @@ async function renderNext(t, keepScroll) {
       groups.get(k).mons.set(id, { ways, only, best, vs: l[2], under: underOf(ways), evoLv, low });
     }
   }
+  const kinds = clockKinds(whens, timeGens), nowOn = clockOn && (kinds.times.length > 0 || kinds.days || kinds.seasons);
   const list = [...groups.values()].sort((a, b) => b.mons.size - a.mons.size || a.place.localeCompare(b.place));
   nextPlaces = list;
   // How to find it there: each method with its rate ("Surfing 30%"), best first, levels in the tooltip.
@@ -2662,32 +2698,43 @@ async function renderNext(t, keepScroll) {
     : info && info.low ? `<b class="next-under elsewhere" title="Can be caught under-leveled elsewhere: Lv ${info.low.lv} at ${esc(info.low.place)}${multiGame ? ` (${esc(LOCATIONS.games[info.low.g][1])})` : ""}, evolves at Lv ${info.evoLv}">↓ elsewhere</b>` : ""}<img src="${Offline.src(id, setFor(t))}" alt="" loading="lazy"><span>${esc(nameOf(id))}${
     info ? `<span class="next-ways">${waysText(info.ways)}</span>${info.only && !onlyVs(info) ? `<small>${esc(info.only)}</small>` : ""}` : ""}</span></button>`;
   const multiGame = new Set(list.map((x) => x.g)).size > 1;
+  // Each place's Pokémon are only drawn when it's opened (the HOME tabs have thousands).
+  nextChips = new Map(list.map((x) => [`${x.g}|${x.place}`, () => [...x.mons].sort((a, b) => b[1].best - a[1].best).map(([id, info]) => chip(id, info)).join("")]));
+  nextChips.set("later", () => later.map(([id, ways]) => chip(id, { ways, only: "" })).join(""));
+  nextChips.set("nowhere", () => nowhere.map((id) => chip(id, null)).join(""));
   const methodName = (METHODS.find(([k]) => k === nextMethod) || [, ""])[1];
-  $("detailsBody").innerHTML = `${head}<p class="det-none">${missing.length} missing · ${list.length} place${list.length === 1 ? "" : "s"}, most missing first. Tap a Pokémon for details.</p>
+  $("detailsBody").innerHTML = `${head}<p class="det-none">${missing.length} missing · ${list.length} place${list.length === 1 ? "" : "s"}, most missing first${nextAll ? ", in every game" : ""}. Tap a Pokémon for details.</p>
     <label class="next-how"><span>How</span><select id="nextMethod"><option value="">Any way</option>${METHODS.filter(([k]) => byMethod.has(k) || k === nextMethod)
       .map(([k, name]) => `<option value="${k}"${k === nextMethod ? " selected" : ""}>${esc(name)} (${byMethod.get(k) || 0})</option>`).join("")}</select></label>
     <div class="det-best">${clockHtml(t, kinds, nowOn)}<label class="toggle"><input type="checkbox" id="nextBest"${bestOnly ? " checked" : ""}><span>Best rates only <small>(each Pokémon only where its encounter rate is highest)</small></span></label>
     <label class="toggle"><input type="checkbox" id="nextUnder"${underOnly ? " checked" : ""}><span>Under-leveled only <small>(evolved Pokémon found below the level they evolve at)</small></span></label></div>
-    ${!list.length && (nextMethod || nowOn) ? `<p class="det-none next-gone">Nothing you're missing ${nextMethod ? `is caught by <b>${esc(methodName.replace(/^\S+ /, ""))}</b> in this tab's games` : "can be caught"}${nowOn ? " right now" : ""}.</p>` : ""}
+    ${!list.length && missing.length && (nextMethod || nowOn || underOnly) ? `<p class="det-none next-gone">Nothing you're missing ${nextMethod ? `is caught by <b>${esc(methodName.replace(/^\S+ /, ""))}</b> in this tab's games` : "can be caught"}${underOnly ? " under-leveled" : ""}${nowOn ? " right now" : ""}.</p>` : ""}
     ${list.length ? `<div id="nextBestPlaces" class="best-places">${bestHtml(list)}</div>` : ""}
     <input type="search" id="nextSearch" class="next-search" placeholder="Search places (e.g. Route 12, Cave)" value="${esc(nextQuery)}" autocomplete="off">
     <p id="nextNone" class="det-none" hidden>No places match.</p>
     <div class="det-locs next-list">${list.map((x) => `<details data-key="${esc(x.g + "|" + x.place)}" data-place="${esc((LOCATIONS.games[x.g][1] + " " + x.place).toLowerCase())}"><summary>${multiGame ? `<small>${esc(LOCATIONS.games[x.g][1])}</small> ` : ""}${esc(x.place)}${(() => { const n = [...x.mons.values()].filter((m) => m.under).length;
       return n ? `<b class="next-under-flag" title="${n} under-leveled">↓ ${n}</b>` : ""; })()}<span>${x.mons.size}</span></summary>
-      <div class="next-mons">${[...x.mons].sort((a, b) => b[1].best - a[1].best).map(([id, info]) => chip(id, info)).join("")}</div></details>`).join("")}
-    ${later.length ? `<details class="next-later" data-place="not right now other time day season"><summary>🕒 Not right now (another time, day or season)<span>${later.length}</span></summary><div class="next-mons">${
-      later.map(([id, ways]) => chip(id, { ways, only: "" })).join("")}</div></details>` : ""}
-    ${nowhere.length && !underOnly && !nextMethod ? `<details data-place="can't be caught here trade evolve breed"><summary>Can't be caught here (trade, evolve or breed)<span>${nowhere.length}</span></summary><div class="next-mons">${nowhere.map((id) => chip(id, null)).join("")}</div></details>` : ""}</div>`;
+      <div class="next-mons"></div></details>`).join("")}
+    ${later.length ? `<details class="next-later" data-chips="later" data-place="not right now other time day season"><summary>🕒 Not right now (another time, day or season)<span>${later.length}</span></summary><div class="next-mons"></div></details>` : ""}
+    ${nowhere.length && !underOnly && !nextMethod ? `<details data-chips="nowhere" data-place="can't be caught here trade evolve breed"><summary>Can't be caught here (trade, evolve or breed)<span>${nowhere.length}</span></summary><div class="next-mons"></div></details>` : ""}</div>`;
   filterNext();
   if (nextFocus) {   // opened from a catch spot: show that place open, or say there's nothing left there
     const f = nextFocus; nextFocus = null;
     const d = [...document.querySelectorAll(".next-list > details")].find((x) => x.dataset.key === f.key);
-    if (d) { d.open = true; d.classList.add("next-focus"); d.scrollIntoView({ block: "start" }); }
+    if (d) { openPlace(d); d.classList.add("next-focus"); d.scrollIntoView({ block: "start" }); }
     else $("nextNone").insertAdjacentHTML("beforebegin", `<p class="det-none next-gone">Nothing left to catch at <b>${esc(f.place)}</b> in this tab's games${
       bestOnly || nowOn || underOnly ? " (or it's hidden by a filter above)" : ""}.</p>`);
   }
 }
 let nextFocus = null;
+let nextChips = new Map();   // place -> draws its Pokémon
+function fillPlace(d) {
+  const el = d.querySelector(".next-mons"), draw = nextChips.get(d.dataset.key || d.dataset.chips);
+  if (el && draw && !el.childElementCount) el.innerHTML = draw();
+}
+function openPlace(d) { fillPlace(d); d.open = true; }
+$("details").addEventListener("toggle", (e) => { if (e.target.open && e.target.closest(".next-list")) fillPlace(e.target); }, true);
+$("details").addEventListener("click", (e) => { const s = e.target.closest(".next-list > details > summary"); if (s) fillPlace(s.parentNode); });   // before it opens: no jump
 // Location search in "Where to go next" (kept while the list is open / redrawn).
 let nextQuery = "";
 function filterNext() {
