@@ -1528,30 +1528,53 @@ function renderStats() {
 let leftTab = null;   // the tab picked in the Stats dropdown (defaults to the one on screen)
 const LEFT_KINDS = [
   ["catch", "🌿 Catch", "Found in the wild or as a gift in these games"],
-  // Catchable, but only by a special method (split out of Catch; needs locations.js):
-  ["side", "🎮 Side games only", "Colosseum/XD, Pokéwalker, Dream Radar, Ranger, Pokémon Box…"],
-  ["grotto", "🕳 Hidden Grotto only", "Only in Hidden Grottoes"],
-  ["sos", "📣 SOS only", "Only when a wild Pokémon calls for help"],
-  ["scan", "🔍 Island Scan only", "Only with Island Scan (QR scanner)"],
+  // Catchable, but only by a special method (split out of Catch; needs locations.js), easiest first:
+  ["headbutt", "🌳 Headbutt only", "Only by using Headbutt on trees"],
+  ["phenom", "🍃 Shaking grass / dust clouds only", "Only in rustling grass, dust clouds, rippling water or flying shadows on bridges"],
+  ["horde", "👥 Horde only", "Only in Horde Encounters"],
+  ["rocksmash", "🪨 Rock Smash only", "Only by breaking rocks with Rock Smash"],
+  ["dive", "🤿 Underwater only", "Only in the seaweed when using Dive"],
+  ["zone", "🦓 Safari Zone only", "Only in the Safari Zone or Great Marsh"],
+  ["garden", "🌷 Trophy Garden only", "Only in the Trophy Garden (Mr. Backlot's garden)"],
+  ["contest", "🏆 Bug-Catching Contest only", "Only in the National Park contest on Tuesday, Thursday and Saturday"],
+  ["under", "⛏ Grand Underground only", "Only in the Grand Underground's hideaways"],
+  ["honey", "🍯 Honey tree only", "Only from Honey trees"],
   ["radar", "📡 Poké Radar only", "Only with the Poké Radar"],
   ["swarm", "🐝 Swarm only", "Only during a swarm / mass outbreak"],
-  ["slot2", "🎮 Dual-slot only", "Only with a GBA game in slot 2"],
   ["sound", "📻 Radio sound only", "Only with the Hoenn/Sinnoh Sound on the radio"],
-  ["honey", "🍯 Honey tree only", "Only from Honey trees"],
-  ["dexnav", "📱 DexNav only", "Only as a hidden DexNav Pokémon in Omega Ruby/Alpha Sapphire (some also in X/Y's Friend Safari)"],
+  ["alpha", "🔴 Alpha only", "Only as an Alpha Pokémon"],
+  ["fossil", "🦴 Fossil only", "Only by reviving a Fossil"],
+  ["feebas", "🎣 Special fishing tiles only", "Only on a few random water tiles"],
+  ["soar", "🦅 Soaring only", "Only while soaring in the sky (Omega Ruby/Alpha Sapphire)"],
+  ["mirage", "🏝 Mirage spot only", "Only at Mirage spots, which change daily (Omega Ruby/Alpha Sapphire)"],
+  ["dexnav", "📱 DexNav only", "Only as a hidden DexNav Pokémon in Omega Ruby/Alpha Sapphire"],
   ["safari", "🤝 Friend Safari only", "Only in the Friend Safari"],
+  ["grotto", "🕳 Hidden Grotto only", "Only in Hidden Grottoes"],
+  ["sos", "📣 SOS only", "Only when a wild Pokémon calls for help"],
+  ["pelago", "🏖 Poké Pelago only", "Only by visiting Isle Abeens in Poké Pelago"],
+  ["scan", "🔍 Island Scan only", "Only with Island Scan (QR scanner)"],
+  ["wormhole", "🌌 Ultra Wormhole only", "Only through Ultra Wormholes in Ultra Space"],
+  ["ring", "⭕ Hoopa rings only", "Legendaries from the mysterious rings and sky rifts (Omega Ruby/Alpha Sapphire)"],
+  ["ramanas", "🗿 Ramanas Park only", "Only with a slate in Ramanas Park"],
   ["raid", "⭐ Max Raids only", "Only in Max Raids / Dynamax Adventures"],
   ["tera", "💎 Tera Raids only", "Only in 1–6★ Tera Raid Battles (not counting 7★ event raids)"],
+  ["treat", "🍪 Snacksworth treats only", "Only with a treat from Snacksworth at Blueberry Academy"],
   ["distortion", "🌀 Space-time distortion only", "Only in space-time distortions (some also in massive mass outbreaks)"],
   ["roam", "🏃 Roaming only", "Only as a roaming Pokémon"],
   ["forest", "🏠 White Forest only", "Only in White Forest with the right resident"],
+  ["nmon", "💚 N's Pokémon only", "Only with Memory Link from Black/White"],
+  ["slot2", "🎮 Dual-slot only", "Only with a GBA game in slot 2"],
+  ["side", "🎮 Side games only", "Colosseum/XD, Pokéwalker, Dream Radar, Ranger, Pokémon Box…"],
+  ["event", "🎟 Event ticket only", "Only with an old event ticket or item that is no longer given out"],
   ["evolve", "⤴ Evolve", "Not caught here: evolve an earlier stage (level, stone, friendship…)"],
   ["trade", "⇄ Trade evolution", "Evolves only by trading"],
   ["breed", "🥚 Breed", "Hatch it from an Egg (its parent can be a later form, like Caterpie from Metapod)"],
   ["other", "✦ Trade in / event", "Can't be caught, evolved or bred here: legendaries, mythicals, or games without breeding"],
 ];
+const KIND_SHORT = Object.fromEntries(LEFT_KINDS.map(([k, name]) => [k, name.replace(/^\S+ /, "").replace(/ only$/, "")]));
+const FOSSIL_MONS = new Set([138, 140, 142, 345, 347, 408, 410, 564, 566, 696, 698, 880, 881, 882, 883]);
 // Which special method a catch spot needs ("" = an ordinary one).
-function specialOf(gameLabel, place, how, when = "") {
+function specialOf(gameLabel, place, how, when = "", sp = 0) {
   if (/\(to |^Colosseum$|^XD$/.test(gameLabel)) return "side";
   if (how === "Hidden grotto") return "grotto";
   if (/^SOS/.test(how)) return "sos";
@@ -1568,23 +1591,48 @@ function specialOf(gameLabel, place, how, when = "") {
   if (/^Tera Raid/.test(how)) return "tera";
   if (how === "Space-time distortion" || how === "Massive mass outbreak") return "distortion";
   if (/^Resident/.test(when)) return "forest";
+  if (how === "Headbutt") return "headbutt";
+  if (/^(Rustling grass|Dust cloud|Bridge shadow)$|\(ripples\)/.test(how)) return "phenom";
+  if (how === "Horde") return "horde";
+  if (how === "Bug-Catching Contest") return "contest";
+  if (how === "Grand Underground") return "under";
+  if (how === "Alpha") return "alpha";
+  if (how === "Feebas tile fishing") return "feebas";
+  if (how === "N's Pokémon") return "nmon";
+  if (how === "Gift" && FOSSIL_MONS.has(sp) && !/^Seafolk/.test(place)) return "fossil";
+  if (/^Omega Ruby/.test(gameLabel)) {
+    // Regigigas (Island Cave) and Spiritomb (Sea Mauville) don't come from a ring.
+    if (how === "Static" && (/^(Trackless Forest|Nameless Cavern|Crescent Isle|Pathless Plain|Fabled Cave|Gnarled Den|Soaring)/.test(place)
+      || [249, 250, 485].includes(sp))) return "ring";
+    if (/^Soaring/.test(place)) return "soar";
+    if (/^Mirage (Cave|Forest|Island|Mountain)/.test(place)) return "mirage";
+  } else if (/^(Johto )?Safari Zone(?! Gate)|^Great Marsh/.test(place)) return "zone";
+  if (/^Trophy Garden/.test(place)) return "garden";
+  if (/^Poké Pelago/.test(place)) return "pelago";
+  if (/^Ultra Space/.test(place)) return "wormhole";
+  if (/^Ramanas Park/.test(place)) return "ramanas";
+  if (/Treat from Snacksworth/.test(place)) return "treat";
+  if (/^(Navel Rock|Birth Island|Faraway Island|Newmoon Island|Flower Paradise|Liberty Garden)/.test(place)
+    || (/^Southern Island/.test(place) && !/^Omega/.test(gameLabel)) || (/^Hall of Origin/.test(place) && !/^Brilliant/.test(gameLabel))) return "event";
+  if (how === "Rock Smash") return "rocksmash";   // after the places: Safari Zone and Mirage spots have rocks too
+  if (how === "Seaweed") return "dive";
   return "";
 }
-// "catch", or the special method every catch spot in these games needs (SOS only, Hidden Grotto only...).
+// ["catch"], or the special methods its catch spots in these games need (SOS, Hidden Grotto...), easiest first.
 function catchKind(id, key, sp, regional, fits) {
-  if (typeof LOCATIONS === "undefined") return "catch";
+  if (typeof LOCATIONS === "undefined") return ["catch"];
   const entries = LOCATIONS.at[key] || (!regional && LOCATIONS.at[sp]) || [];
   const kinds = new Set();
   for (const [g, lines] of entries) {
     if (!fits(g)) continue;
     for (const l of lines) for (const [how, , , , when] of l[1]) {
       if (/^Trade/.test(how)) continue;
-      const k = specialOf(LOCATIONS.games[g][1], l[0], how, when || "");
-      if (!k) return "catch";   // somewhere ordinary
+      const k = specialOf(LOCATIONS.games[g][1], l[0], how, when || "", sp);
+      if (!k) return ["catch"];   // somewhere ordinary
       kinds.add(k);
     }
   }
-  return LEFT_KINDS.map(([k]) => k).find((k) => kinds.has(k)) || "catch";
+  return kinds.size ? LEFT_KINDS.map(([k]) => k).filter((k) => kinds.has(k)) : ["catch"];
 }
 // The games Stats looks in. Living Dex tabs: all of that generation's games, and every game for regional forms.
 const statFits = (t, id, fits) => !t.living ? fits : regionOf(id) ? () => true : (g) => CATCHABLE.games[g][0] === t.g.gen;
@@ -1592,7 +1640,10 @@ function howToGet(id, t, fits) {
   fits = statFits(t, id, fits);
   const sp = +speciesOf(id), key = catchKey(id), regional = REGIONAL_FORM.test(nameOf(id));
   const caughtIn = (k) => (CATCHABLE.at[k] || []).some(fits);
-  if (caughtIn(key) || (!regional && caughtIn(String(sp)))) return [catchKind(id, key, sp, regional, fits)];
+  if (caughtIn(key) || (!regional && caughtIn(String(sp)))) {
+    const [kind, ...also] = catchKind(id, key, sp, regional, fits);
+    return [kind, "", also];
+  }
   const info = DETAILS.sp[sp];
   // Only if the earlier stage exists in this generation (Mr. Mime and Jynx had no baby form in Gen 1).
   if (info && info.f && info.f <= GENS[t.g.gen - 1].end) return [tradeOnly(id) ? "trade" : "evolve"];
@@ -1626,7 +1677,7 @@ function leftStatsHtml(t) {
   const have = progress[t.key], missing = targetIds(t).filter((id) => !have.has(id));
   if (!missing.length) return html + `<p class="det-none">Nothing left: this dex is complete! ✓</p>`;
   const groups = Object.fromEntries(LEFT_KINDS.map(([k]) => [k, []]));
-  for (const id of missing) { const [k, sub] = howToGet(id, t, fits); groups[k].push([id, sub]); }
+  for (const id of missing) { const [k, sub, also] = howToGet(id, t, fits); groups[k].push([id, sub, also]); }
   if (typeof LOCATIONS === "undefined") {   // the special-method groups need the catch-location data
     loadLocations().then(() => { const el = $("leftStats"); if (el) el.innerHTML = leftStatsHtml(t); }).catch(() => {});
   }
@@ -1639,8 +1690,8 @@ function leftStatsHtml(t) {
       tradein ? `${tradein} need one traded in first` : ""}</small>` : "";
     const special = !["catch", "evolve", "trade", "breed", "other"].includes(k);
     html += `<details class="left-kind${special ? " special" : ""}"><summary><span>${name}</span><b>${list.length}</b></summary><small class="left-desc">${desc}</small>${extra}
-      <div class="left-mons">${list.map(([id, sub]) => `<button class="left-mon${sub === "tradein" ? " tradein" : ""}" data-id="${id}" data-t="${esc(t.key)}"${
-        sub === "tradein" ? ` title="Trade one in first, then breed it"` : ""}>${esc(nameOf(id))}</button>`).join("")}</div></details>`;
+      <div class="left-mons">${list.map(([id, sub, also]) => `<button class="left-mon${sub === "tradein" ? " tradein" : ""}" data-id="${id}" data-t="${esc(t.key)}"${
+        sub === "tradein" ? ` title="Trade one in first, then breed it"` : ""}>${esc(nameOf(id))}${also && also.length ? ` <small>or ${also.map((k) => esc(KIND_SHORT[k])).join(" / ")}</small>` : ""}</button>`).join("")}</div></details>`;
   }
   return html + `</div>` + shoppingHtml([...groups.evolve, ...groups.trade].map(([id]) => id), t) + breedingHtml(groups.breed.map(([id]) => id), t, fits);
 }
