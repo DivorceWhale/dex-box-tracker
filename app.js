@@ -1109,7 +1109,7 @@ function loadLocations() {
   return (locationsLoading ||= new Promise((ok, fail) => {
     const s = document.createElement("script");
     // "?v=": bump when locations.js changes format (browsers cache it).
-    s.src = "locations.js?v=12"; s.onload = ok; s.onerror = () => { locationsLoading = null; fail(); };
+    s.src = "locations.js?v=13"; s.onload = ok; s.onerror = () => { locationsLoading = null; fail(); };
     document.head.appendChild(s);
   }));
 }
