@@ -57,19 +57,25 @@ const Offline = (() => {
     try { baseUri = (await FS.getUri({ directory: DIR, path: ROOT })).uri.replace(/\/+$/, ""); } catch {}
   }
 
-  // Called by app.js once everything is loaded. A set saved before forms were added
-  // is missing its form sprites: show it as "Retry" (that downloads only what's missing).
+  // Called by app.js once everything is loaded. A set saved before an update added pictures is missing
+  // a few: keep using it (missing ones load online) and quietly fetch just those. Far from complete = "Retry".
+  const topUps = new Set();
   function recheck() {
     let changed = false;
     for (const [id, st] of Object.entries(state)) {
       const set = SPRITE_SETS.find((s) => s.id === id);
-      if (!set || !st.ok) continue;
+      if (!set) continue;
       const need = idsOf(set).length;
-      if (st.files < need) { state[id] = { ok: false, files: st.files, failed: need - st.files }; changed = true; }
+      if (st.files < need && st.files >= need * 0.9) {
+        if (!st.ok) { state[id] = { ok: true, files: st.files, failed: 0 }; changed = true; }
+        topUps.add(id);
+        if (!queue.includes(id)) queue.push(id);
+      } else if (st.ok && st.files < need) { state[id] = { ok: false, files: st.files, failed: need - st.files }; changed = true; }
     }
     if (changed) saveState();
     markShared();
     notify();
+    if (topUps.size) pump();
   }
 
   // Some sets use the same files (X/Y animated is part of Animated 3D).
@@ -136,7 +142,9 @@ const Offline = (() => {
     await Promise.all(Array.from({ length: PARALLEL }, worker));
     const finished = job;
     job = null;
-    if (!finished.cancelled) {
+    const topUp = topUps.delete(setId);
+    // A top-up that couldn't finish (no internet) leaves the saved set in use; it tries again next time.
+    if (!finished.cancelled && !(topUp && finished.failed)) {
       state[setId] = { ok: finished.failed === 0, files: finished.total - finished.failed, failed: finished.failed };
       saveState();
       markShared();
