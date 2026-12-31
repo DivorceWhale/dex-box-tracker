@@ -1109,7 +1109,7 @@ function loadLocations() {
   return (locationsLoading ||= new Promise((ok, fail) => {
     const s = document.createElement("script");
     // "?v=": bump when locations.js changes format (browsers cache it).
-    s.src = "locations.js?v=11"; s.onload = ok; s.onerror = () => { locationsLoading = null; fail(); };
+    s.src = "locations.js?v=12"; s.onload = ok; s.onerror = () => { locationsLoading = null; fail(); };
     document.head.appendChild(s);
   }));
 }
@@ -1156,7 +1156,19 @@ const BABIES = {
   447: [[448]], 458: [[226], "Wave Incense"], 848: [[849]],
 };
 const NO_BREEDING = new Set(["lgpe", "pla", "za", "megadim"]);   // games without a Day Care / picnic Eggs
-const INCENSE_SHOP = { 5: "Driftveil Market (B/W, B2/W2)", 6: "Coumarine City (X/Y) or Slateport Market (OR/AS)", 7: "Konikoni City (SM/USUM)", swsh: "the Hulbury Incense Merchant" };
+// Where each Incense is, by game (Bulbapedia). From Gen 5 on, one shop sells them all.
+const INCENSE_SHOP = { 5: "Driftveil Market (in B/W after the National Pokédex)", 6: "Coumarine City (X/Y) or Slateport Market (OR/AS)", 7: "Konikoni City", swsh: "the Hulbury Incense Merchant" };
+const INCENSE_SPOT = {   // [D/P/Pt and BD/SP, HG/SS]
+  "Sea Incense": ["Route 204", "Cerulean Cave"], "Lax Incense": ["Route 225", "Route 38"], "Rose Incense": ["Route 212", "Route 15"],
+  "Pure Incense": ["Route 221", "Mt. Silver Cave"], "Rock Incense": ["Fuego Ironworks", "Diglett's Cave"], "Odd Incense": ["Solaceon Ruins", "Cerulean Cave"],
+  "Luck Incense": ["Ravaged Path", "Vermilion City"], "Full Incense": ["Veilstone City", "Mt. Mortar"], "Wave Incense": ["Route 210", "Route 47"],
+};
+function incenseWhere(name, game, gen) {
+  if (game) return game === "bdsp" ? INCENSE_SPOT[name][0] : INCENSE_SHOP[game] || INCENSE_SHOP[gen] || "";
+  if (gen === 3) return "Mt. Pyre (R/S/E) or Lost Cave (FR/LG)";
+  if (gen === 4) return `${INCENSE_SPOT[name][0]} (D/P/Pt) or ${INCENSE_SPOT[name][1]} (HG/SS)`;
+  return INCENSE_SHOP[gen] || "";
+}
 // Breeding (from breeding.js), kept basic: "breed it with Ditto", shown only on the Pokémon that hatches
 // from the Egg. Eggs hatch as the family's lowest stage that's in the tab's games; Incense babies
 // only with their Incense (Scarlet/Violet: always).
@@ -1198,9 +1210,9 @@ function breedHtml(id, t) {
     if (t.living) {
       lines.push(`Breed ${list(ps)} with Ditto.`, `Gen ${sp < 400 ? 3 : 4}–8 games (incl. Sword/Shield and BDSP): one parent must hold a <b>${baby[1]}</b>.`, "Scarlet/Violet: no item needed.");
     } else {
-      const needs = !sv, shop = needs && (INCENSE_SHOP[game] || (!t.game && INCENSE_SHOP[gen]));
+      const needs = !sv, shop = needs && incenseWhere(baby[1], game, gen);
       lines.push(`Breed ${list(ps)} with Ditto${needs ? ` while one parent holds a <b>${baby[1]}</b> (without it the Egg is ${esc(POKEMON[ps[0] - 1])})` : ""}.`);
-      if (shop) lines.push(`Incense sold at ${shop}.`);
+      if (shop) lines.push(`${baby[1]}: ${shop}.`);
     }
     return card(lines);
   }
@@ -1572,7 +1584,10 @@ function catchKind(id, key, sp, regional, fits) {
   }
   return LEFT_KINDS.map(([k]) => k).find((k) => kinds.has(k)) || "catch";
 }
+// The games Stats looks in. Living Dex tabs: all of that generation's games, and every game for regional forms.
+const statFits = (t, id, fits) => !t.living ? fits : regionOf(id) ? () => true : (g) => CATCHABLE.games[g][0] === t.g.gen;
 function howToGet(id, t, fits) {
+  fits = statFits(t, id, fits);
   const sp = +speciesOf(id), key = catchKey(id), regional = REGIONAL_FORM.test(nameOf(id));
   const caughtIn = (k) => (CATCHABLE.at[k] || []).some(fits);
   if (caughtIn(key) || (!regional && caughtIn(String(sp)))) return [catchKind(id, key, sp, regional, fits)];
@@ -1581,13 +1596,23 @@ function howToGet(id, t, fits) {
   if (info && info.f && info.f <= GENS[t.g.gen - 1].end) return [tradeOnly(id) ? "trade" : "evolve"];
   // The first stage (or a baby): bred, if this game has breeding and it can hatch from an Egg.
   const game = t.game && ({ ioa: "swsh", ct: "swsh", kitakami: "sv", blueberry: "sv" }[t.game.id] || t.game.id);
-  if (!BR(sp) || (!t.living && (t.g.gen < 2 || NO_BREEDING.has(game)))) return ["other"];
+  if (!BR(sp) || (t.g.gen < 2 && !regionOf(id)) || (!t.living && NO_BREEDING.has(game))) return ["other"];
   // Phione is the one mythical that hatches from an Egg (breed Manaphy with Ditto).
-  if (sp === 489) return ["breed", caughtIn("490") ? "from" : "tradein"];
-  if (MYTHICAL.has(sp) || (BR(sp)[0].includes(UNDISCOVERED) && !BABIES[sp])) return ["other"];
-  // Is any later form catchable here (breed from it), or does one have to be traded in first?
-  const fam = FAMILY.get(rootOf(sp)) || [sp];
-  return ["breed", fam.some((s) => s !== sp && caughtIn(String(s))) ? "from" : "tradein"];
+  if (sp !== 489 && (MYTHICAL.has(sp) || (BR(sp)[0].includes(UNDISCOVERED) && !BABIES[sp]))) return ["other"];
+  // Is a parent catchable here (breed from it), or does one have to be traded in first?
+  return ["breed", breedParents(id, t).some((s) => caughtIn(String(s))) ? "from" : "tradein"];
+}
+// Later stages that only come from one regional form, so their Eggs are that form's.
+const REGIONAL_LATER = { 862: "Galarian", 863: "Galarian", 864: "Galarian", 865: "Galarian", 867: "Galarian", 902: "White-Striped", 903: "Hisuian", 904: "Hisuian", 980: "Paldean" };
+const regionOf = (id) => (nameOf(id).match(/\b(Alolan|Galarian|Hisuian|Paldean|White-Striped)\b/) || [])[1] || "";
+// The other species whose Eggs (bred with Ditto) hatch as this one, in this tab's games.
+function breedParents(id, t) {
+  const sp = +speciesOf(id), region = regionOf(id);
+  if (sp === 489) return [490];
+  const twin = { 29: [32, 33, 34], 32: [29], 313: [314], 314: [313] }[sp] || [];   // these two hatch from each other's Eggs
+  const twins = twin.filter((s) => !(t.g.gen < 5 && (sp === 29 || sp === 314)));   // Nidoran♂ / Volbeat: only since Gen 5
+  return [...(FAMILY.get(rootOf(sp)) || []), ...twins].filter((s) => s !== sp && s <= (t.living && region ? BREEDING.sp.length : GENS[t.g.gen - 1].end)
+    && !BR(s)[0].includes(UNDISCOVERED) && (REGIONAL_LATER[s] || "") === region);
 }
 function leftStatsHtml(t) {
   const label = (x) => x.game ? `${x.g.label} · ${x.game.short}` : x.g.home || x.g.homeAll ? "Pokémon HOME" : `${x.g.label} ${x.living ? "Living" : "National"} Dex`;
@@ -1615,7 +1640,7 @@ function leftStatsHtml(t) {
       <div class="left-mons">${list.map(([id, sub]) => `<button class="left-mon${sub === "tradein" ? " tradein" : ""}" data-id="${id}" data-t="${esc(t.key)}"${
         sub === "tradein" ? ` title="Trade one in first, then breed it"` : ""}>${esc(nameOf(id))}</button>`).join("")}</div></details>`;
   }
-  return html + `</div>` + shoppingHtml([...groups.evolve, ...groups.trade].map(([id]) => id), t);
+  return html + `</div>` + shoppingHtml([...groups.evolve, ...groups.trade].map(([id]) => id), t) + breedingHtml(groups.breed.map(([id]) => id), t, fits);
 }
 // What the evolutions still needed take: items (counted), trades, levels, friendship...
 // Conditions that belong to a regional form but aren't tagged with its region in the data.
@@ -1669,6 +1694,43 @@ function shoppingHtml(ids, t) {
     <p class="det-none">${ids.length} left to evolve${total ? `, ${total} item${total === 1 ? "" : "s"} to collect` : ""}. Tap a row to see who it's for.</p>
     <div class="left-kinds">${[...items].sort(by).map((x) => row(x, "", "×")).join("")}</div>
     ${ways.size ? `<p class="det-none shop-sub">${items.size ? "And for the evolutions themselves:" : ""}</p><div class="left-kinds">${[...ways].sort(by).map((x) => row(x)).join("")}</div>` : ""}`;
+}
+// Breeding list: the Eggs still needed, by whether you have a parent yet, plus the Incense to collect.
+const DLC_AREAS = { ioa: ["swsh", "ct"], ct: ["swsh", "ioa"], kitakami: ["sv", "blueberry"], blueberry: ["sv", "kitakami"] };
+const AREA_NAMES = { swsh: "Galar", ioa: "Isle of Armor", ct: "Crown Tundra", sv: "Paldea", kitakami: "Kitakami", blueberry: "Blueberry" };
+function breedingHtml(ids, t, tabFits) {
+  if (!ids.length) return "";
+  const game = t.game && ({ ioa: "swsh", ct: "swsh", kitakami: "sv", blueberry: "sv" }[t.game.id] || t.game.id);
+  const owned = new Set([...progress[t.key]].map((x) => `${+speciesOf(x)}${regionOf(x)}`));
+  const at = (k) => CATCHABLE.at[k] || [];
+  const ready = [], catchFirst = [], form = [], area = [], trade = [], incense = new Map();
+  for (const id of ids) {
+    const sp = +speciesOf(id), region = regionOf(id), parents = breedParents(id, t), fits = statFits(t, id, tabFits);
+    const inc = game !== "sv" && BABIES[sp]?.[1];
+    if (inc) { if (!incense.has(inc)) incense.set(inc, []); incense.get(inc).push([id, ""]); }
+    const names = (l) => l.map((s) => POKEMON[s - 1]).join(" or ") + (inc ? ` + ${inc}` : "");
+    const mine = parents.filter((s) => owned.has(`${s}${region}`) || (REGIONAL_LATER[s] && owned.has(`${s}`)));
+    if (mine.length) { ready.push([id, `breed ${names(mine.slice(0, 1))}`]); continue; }
+    const other = region || t.living ? [] : [...FORM.values()].filter((f) => +f.species === sp && at(String(f.file)).some(fits));
+    if (other.length) { form.push([id, other.map((f) => f.name).join(" or ")]); continue; }
+    const here = parents.filter((s) => at(s).some(fits));
+    if (here.length) { catchFirst.push([id, `catch ${names(here)}`]); continue; }
+    const near = t.game && (DLC_AREAS[t.game.id] || []).find((a) => [sp, ...parents].some((s) => at(s).some((g) => CATCHABLE.games[g][2] === a)));
+    if (near) { area.push([id, `in ${AREA_NAMES[near]}`]); continue; }
+    trade.push([id, inc ? `+ ${inc}` : region ? "+ Everstone" : ""]);
+  }
+  const row = (name, list, desc) => !list.length ? "" : `<details class="left-kind"><summary><span>${esc(name)}</span><b>${list.length}</b></summary><small class="left-desc">${esc(desc)}</small><div class="left-mons">${
+    list.map(([id, note]) => `<button class="left-mon" data-id="${id}" data-t="${esc(t.key)}">${esc(nameOf(id))}${note ? ` <small>${esc(note)}</small>` : ""}</button>`).join("")}</div></details>`;
+  const total = [...incense.values()].reduce((n, l) => n + l.length, 0);
+  return `<h4 class="sub-head shop-head">Breeding list</h4>
+    <p class="det-none">${ids.length} left to breed${ready.length ? `, ${ready.length} you can breed now` : ""}. Breed the parent with Ditto and hatch the Egg.</p>
+    <div class="left-kinds">${row("✓ Ready to breed", ready, "You've marked a parent caught in this dex.")
+      }${row("🎯 Catch a parent first", catchFirst, "A parent can be caught in these games.")
+      }${row("🌍 Another form can be caught here", form, "These games have this form instead of the regular one. Catching it is easier than breeding.")
+      }${row("🗺️ Found in another area", area, "Catch it or a parent in another part of the same game.")
+      }${row("⇄ Trade one in first", trade, "Nothing in its line can be caught here, so bring one in and breed it.")}</div>
+    ${incense.size ? `<p class="det-none shop-sub">${total} Incense to collect. One parent holds it while you breed:</p><div class="left-kinds">${
+      [...incense].sort((a, b) => a[0].localeCompare(b[0])).map(([k, l]) => row(k, l, incenseWhere(k, game, t.g.gen))).join("")}</div>` : ""}`;
 }
 $("statsBody").addEventListener("change", (e) => {
   if (e.target.id !== "leftTab") return;
