@@ -20,10 +20,10 @@ const Offline = (() => {
 
   // Approximate download size of each set in MB (measured from the PokeAPI sprite collection).
   const SIZE_MB = {
-    default: 2, home: 177, anim3d: 133, rb: 0.1, yellow: 0.1, "yellow-gbc": 0.1, "rg-jp": 0.1,
+    default: 2, home: 177, anim3d: 231, rb: 0.1, yellow: 0.1, "yellow-gbc": 0.1, "rg-jp": 0.1,
     gold: 0.2, silver: 0.2, crystal: 0.2, "crystal-anim": 1, rs: 0.3, emerald: 0.3, frlg: 0.3,
-    dp: 0.7, platinum: 0.5, hgss: 0.7, bw: 1.5, "bw-anim": 59, "xy-anim": 105, xy: 2.6, oras: 3.5,
-    usum: 188, lgpe: 406, swsh: 858, bdsp: 604, pla: 559, sv: 1791, za: 751,
+    dp: 0.7, platinum: 0.5, hgss: 0.7, bw: 1.5, "bw-anim": 87, "xy-anim": 231, xy: 2.6, oras: 3.5,
+    usum: 327, lgpe: 406, swsh: 858, bdsp: 604, pla: 559, sv: 1791, za: 751,
   };
 
   let state = {};
@@ -66,7 +66,7 @@ const Offline = (() => {
       const set = SPRITE_SETS.find((s) => s.id === id);
       if (!set) continue;
       const need = idsOf(set).length;
-      if (st.files < need && st.files >= need * 0.9) {
+      if (st.files < need && st.files >= need * 0.7) {
         if (!st.ok) { state[id] = { ok: true, files: st.files, failed: 0 }; changed = true; }
         topUps.add(id);
         if (!queue.includes(id)) queue.push(id);

@@ -191,13 +191,13 @@ const SPRITE_SETS = [
   { id: "hgss", group: "Gen 4 games", name: "HeartGold / SoulSilver", url: game("generation-iv/heartgold-soulsilver"), max: 493 },
 
   { id: "bw", group: "Gen 5 games", name: "Black / White", url: game("generation-v/black-white"), max: 649 },
-  { id: "bw-anim", group: "Gen 5 games", name: "Black / White (animated)", url: game("generation-v/black-white/animated", "gif"), max: 649 },
+  { id: "bw-anim", group: "Gen 5 games", name: "Black / White (animated)", url: game("generation-v/black-white/animated", "gif"), max: 1025 },
 
-  { id: "xy-anim", group: "Gen 6 games", name: "X / Y (animated)", url: showdown, max: 721 },
+  { id: "xy-anim", group: "Gen 6 games", name: "X / Y (animated)", url: showdown, max: 1025 },
   { id: "xy", group: "Gen 6 games", name: "X / Y (still)", url: game("generation-vi/x-y"), max: 721 },
   { id: "oras", group: "Gen 6 games", name: "Omega Ruby / Alpha Sapphire", url: game("generation-vi/omega-ruby-alpha-sapphire"), max: 721 },
 
-  { id: "usum", group: "Gen 7 games", name: "Ultra Sun / Ultra Moon", url: game("generation-vii/ultra-sun-ultra-moon", "gif"), max: 809 },
+  { id: "usum", group: "Gen 7 games", name: "Ultra Sun / Ultra Moon", url: game("generation-vii/ultra-sun-ultra-moon", "gif"), max: 1025 },
   { id: "lgpe", group: "Gen 7 games", name: "Let's Go Pikachu / Eevee", url: game("generation-vii/lets-go-pikachu-lets-go-eevee", "gif"), max: 809 },
 
   { id: "swsh", group: "Gen 8 games", name: "Sword / Shield", url: game("generation-viii/sword-shield", "webp"), max: 905, smooth: true },
@@ -209,7 +209,7 @@ const SPRITE_SETS = [
 ];
 // Pictures the sprite collection has under another name, mixed up or missing: set -> { file the app asks for: file to use }.
 const SHOW = "other/showdown/", USUM_DIR = "versions/generation-vii/ultra-sun-ultra-moon/", SV_DIR = "versions/generation-ix/scarlet-violet/";
-const FURFROU_BW = "versions/generation-v/black-white/animated/676-";
+const BW_ANIM = "versions/generation-v/black-white/animated/", FURFROU_BW = BW_ANIM + "676-";
 const FIX_3D = {
   925: SHOW + "925-four.gif", 10257: SHOW + "925.gif",                      // 925.gif there is the Family of Three
   10158: SHOW + "25.gif", 10160: "versions/generation-viii/sword-shield/10160.webp",   // both had the wrong cap
@@ -218,7 +218,10 @@ const FIX_3D = {
   "592-female": SHOW + "female/592.gif", "593-female": SHOW + "female/593.gif", "668-female": SHOW + "female/668.gif",
   // These look the same as the normal form (only the stamp underneath differs).
   "854-antique": SHOW + "854.gif", "1012-artisan": SHOW + "1012.gif", "1013-masterpiece": SHOW + "1013.gif",
+  "172-spiky-eared": "versions/generation-v/black-white/animated/172-spiky-eared.gif",
 };
+// No Animated 3D picture at all: use Scarlet/Violet's animation.
+for (const n of [990, 991, 992, 993, 994, 995, 1006, 1008, 1010, 1017, 1022, 1023, 1024, 1025, 10273, 10274, 10275]) FIX_3D[n] = `${SV_DIR}${n}.webp`;
 // Alcremie is saved without "-sweet" there ("869-ruby-cream-berry").
 for (const f of FORM.values()) if (/^869-.*-sweet$/.test(f.file)) FIX_3D[f.file] = `${SHOW}${f.file.replace(/-sweet$/, "")}.gif`;
 const HOME_DIR = "other/home/";
@@ -233,12 +236,19 @@ const SPRITE_FIX = {
   "bw-anim": {
     "676-heart": FURFROU_BW + "kabuki.gif", "676-kabuki": FURFROU_BW + "star.gif", "676-la-reine": FURFROU_BW + "heart.gif",
     "676-matron": FURFROU_BW + "la-reine.gif", "676-star": FURFROU_BW + "matron.gif",
+    843: SHOW + "843.gif",   // that file is Sandaconda
+    716: BW_ANIM + "716-active.gif", 10159: BW_ANIM + "133.gif", "1012-artisan": BW_ANIM + "1012.gif", "1013-masterpiece": BW_ANIM + "1013.gif",
   },
   // The Original Cap had no cap, Blue-Striped Basculin was red, female Meowstic was the male, Komala didn't move.
-  usum: { 10094: SHOW + "10094.gif", 10016: SHOW + "10016.gif", 10025: USUM_DIR + "female/678.gif", 775: SHOW + "775.gif",
-    803: SHOW + "803.gif", 804: SHOW + "804.gif", 805: SHOW + "805.gif", 806: SHOW + "806.gif", 807: SHOW + "807.gif" },   // that folder stops at 802
+  usum: { 10094: SHOW + "10094.gif", 10016: SHOW + "10016.gif", 10025: USUM_DIR + "female/678.gif", 775: SHOW + "775.gif" },
   sv: { 10022: SV_DIR + "10023.webp", 10023: SV_DIR + "10022.webp" },       // Black and White Kyurem are swapped
 };
+// That folder stops at #802: the rest (and later forms) come from Animated 3D, which looks the same.
+for (let n = 803; n <= 1025; n++) SPRITE_FIX.usum[n] = FIX_3D[n] || `${SHOW}${n}.gif`;
+for (const f of new Set([...FORM_FILES.anim3d, ...Object.keys(FIX_3D)])) {
+  if ((!/^\d+$/.test(f) || +f > 10000) && !FORM_FILES.usum.includes(f)) SPRITE_FIX.usum[f] ??= FIX_3D[f] || `${SHOW}${f}.gif`;
+}
+for (const f of FEMALE_FILES.anim3d) if (!FEMALE_FILES.usum.includes(f)) SPRITE_FIX.usum[f] = `${SHOW}${f}.gif`;
 // Sets that are one game's own Pokédex: on Gen 1–6 tabs these can hide Pokémon not in that game.
 const GAME_DEX = new Set(["lgpe", "swsh", "bdsp", "pla", "sv", "za"]);
 for (const s of SPRITE_SETS) {
@@ -253,13 +263,26 @@ for (const s of SPRITE_SETS) {
   if (fix) {
     const plain = s.url;
     s.url = (id) => (fix[fileOf(id)] ? SPRITE_BASE + fix[fileOf(id)] : plain(id));
-    for (const f of Object.keys(fix)) if (!/^\d+$/.test(f) || +f > 10000) s.formFiles.add(f); else s.avail?.add(+f);
+    for (const f of Object.keys(fix)) {
+      if (f.startsWith("female/")) s.femaleFiles.add(f);
+      else if (!/^\d+$/.test(f) || +f > 10000) s.formFiles.add(f);
+      else s.avail?.add(+f);
+    }
   }
+  // A female without her own picture looks the same as the male in that set (always so before Gen 4).
+  const own = s.url;
+  s.url = (id) => own(maleLook(s, id));
+}
+function maleLook(set, id) {
+  const file = String(fileOf(id));
+  if (!file.startsWith("female/") || set.femaleFiles.has(file)) return id;
+  const male = file.slice(7);
+  return +male > 10000 ? [...FORM.values()].find((f) => f.file === male).id : +male;
 }
 function hasSprite(set, id) {
   if (isLiv(id)) {
     const file = fileOf(id);
-    if (file.startsWith("female/")) return set.femaleFiles.has(file);
+    if (file.startsWith("female/")) return set.femaleFiles.has(file) || hasSprite(set, maleLook(set, id));
     // Forms are a number over 10000 or a name ("201-b", "666-polar").
     return !/^\d+$/.test(file) || +file > 10000 ? set.formFiles.has(String(file)) : +file <= set.max && (!set.avail || set.avail.has(+file));
   }
@@ -473,9 +496,9 @@ async function widgetPokemon(t) {
   if (!ids.length) return null;
   for (let tries = 0; tries < 8; tries++) {
     const id = ids[Math.floor(Math.random() * ids.length)];
-    // A form (Alolan, Galarian...) only counts games from the generation it was introduced on.
+    // Only count games from the generation the Pokémon or form was introduced on.
     const formGen = isLiv(id) ? FORM_GEN_BY_FILE.get(fileOf(id)) || 0 : isForm(id) ? FORM.get(baseId(id)).gen : 0;
-    const sets = games.filter((s) => hasSprite(s, id) && +s.group.match(/\d+/)[0] >= formGen);
+    const sets = games.filter((s) => hasSprite(s, id) && +s.group.match(/\d+/)[0] >= Math.max(formGen, genOf(id)));
     if (!sets.length) continue;
     const set = sets[Math.floor(Math.random() * sets.length)];
     try {
