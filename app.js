@@ -1538,6 +1538,7 @@ const LEFT_KINDS = [
   ["slot2", "🎮 Dual-slot only", "Only with a GBA game in slot 2"],
   ["sound", "📻 Radio sound only", "Only with the Hoenn/Sinnoh Sound on the radio"],
   ["honey", "🍯 Honey tree only", "Only from Honey trees"],
+  ["dexnav", "📱 DexNav only", "Only as a hidden DexNav Pokémon in Omega Ruby/Alpha Sapphire (some also in X/Y's Friend Safari)"],
   ["safari", "🤝 Friend Safari only", "Only in the Friend Safari"],
   ["raid", "⭐ Max Raids only", "Only in Max Raids / Dynamax Adventures"],
   ["tera", "💎 Tera Raids only", "Only in 1–6★ Tera Raid Battles (not counting 7★ event raids)"],
@@ -1560,6 +1561,7 @@ function specialOf(gameLabel, place, how, when = "") {
   if (/in slot 2/.test(when)) return "slot2";
   if (/(Hoenn|Sinnoh) Sound/.test(when)) return "sound";
   if (how === "Honey tree") return "honey";
+  if (/^DexNav/.test(how)) return "dexnav";
   if (/^Friend Safari/.test(place)) return "safari";
   if (how === "Max Raid" || how === "Dynamax adventure") return "raid";
   if (/^Roaming/.test(how)) return "roam";
