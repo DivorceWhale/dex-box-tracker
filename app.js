@@ -112,7 +112,7 @@ function writeStore(key, value) {
 }
 // Settings that follow you between the phone app and the website (saved through the sheet script).
 const BASE_SYNCED_SETTINGS = ["dexBoxTracker.sprites", "dexBoxTracker.gameOnly", "dexBoxTracker.game",
-  "dexBoxTracker.forms", "dexBoxTracker.colors", "dexBoxTracker.missingOnly", "dexBoxTracker.catchOnly", "dexBoxTracker.genOnly", "dexBoxTracker.exclOnly", "dexBoxTracker.compact", "dexBoxTracker.bestOdds", "dexBoxTracker.underLevel", "dexBoxTracker.pctMode", "dexBoxTracker.nextBest"];
+  "dexBoxTracker.forms", "dexBoxTracker.colors", "dexBoxTracker.missingOnly", "dexBoxTracker.catchOnly", "dexBoxTracker.genOnly", "dexBoxTracker.exclOnly", "dexBoxTracker.evoOnly", "dexBoxTracker.compact", "dexBoxTracker.bestOdds", "dexBoxTracker.underLevel", "dexBoxTracker.pctMode", "dexBoxTracker.nextBest"];
 // Box layout (4 side by side) only syncs if you turn that on (on each device that should follow it).
 const LAYOUT_KEY = "dexBoxTracker.layout", LAYOUT_SYNC_KEY = "dexBoxTracker.layoutSync";
 const syncedSettings = () => {
@@ -612,6 +612,7 @@ function renderGen() {
   if (typeof markGen === "function") markGen();
   window.markExcl?.();
   window.markBadges?.();
+  window.markEvo?.();
   renderBoxJump(boxes);
   renderCounts();
 }
@@ -639,8 +640,8 @@ function renderCounts() {
   $("overallFill").style.width = `${(finished / shown.length) * 100}%`;
 }
 
-// Hidden by Catchable only, this gen's Pokémon only or Exclusives.
-const filteredOut = (s) => s.classList.contains("uncatch") || s.classList.contains("offgen") || s.classList.contains("offver");
+// Hidden by Catchable only, this gen's Pokémon only, Exclusives or Can evolve now.
+const filteredOut = (s) => s.classList.contains("noevo") || s.classList.contains("uncatch") || s.classList.contains("offgen") || s.classList.contains("offver");
 function updateBox(boxEl) {
   const slots = [...boxEl.querySelectorAll(".slot[data-id]")];
   const got = slots.filter((s) => done.has(+s.dataset.id)).length, size = slots.length;
@@ -657,6 +658,7 @@ function afterChange(boxEl) {
   save();
   boxEl.classList.add("keep");   // with "Missing only" on, a box you just finished stays until you leave the screen
   updateBox(boxEl);
+  window.markEvo?.();   // its evolution may have become possible (or not any more)
   renderCounts();
   const ids = targetIds(cur), got = gotOf(cur, ids);
   const tab = tabsEl.querySelector(".active");
@@ -970,6 +972,7 @@ function showTracker(t) {
   if (typeof applyCatch === "function") applyCatch();
   if (typeof applyGen === "function") applyGen();
   window.applyExcl?.();
+  window.applyEvo?.();
   applyColor();
   renderTabs();
   renderGameTabs();
@@ -1377,7 +1380,7 @@ $("details").addEventListener("click", (e) => {
     nextCard().scrollTop = 0;
   }
   const go = e.target.closest(".loc-go");     // a catch spot in details → that place in "Where to go next"
-  if (go) { nextReturn = null; nextQuery = ""; nextFocus = { key: `${go.dataset.g}|${go.dataset.place}`, place: go.dataset.place }; renderNext(trackerByKey(go.dataset.t) || cur); }
+  if (go) { nextReturn = null; nextQuery = ""; nextMethod = ""; nextFocus = { key: `${go.dataset.g}|${go.dataset.place}`, place: go.dataset.place }; renderNext(trackerByKey(go.dataset.t) || cur); }
 });
 
 // "Missing only" is remembered per tab (each dex / game tab has its own), e.g. { "homeall": true }.
@@ -1787,7 +1790,8 @@ function leftStatsHtml(t) {
     const extra = k === "breed" ? `<small class="left-sub">${from ? `${from} from a later form you can catch` : ""}${from && tradein ? " · " : ""}${
       tradein ? `${tradein} need one traded in first` : ""}</small>` : "";
     const special = !["catch", "evolve", "trade", "breed", "myth", "other"].includes(k);
-    html += `<details class="left-kind${special ? " special" : ""}"><summary><span>${name}</span><b>${list.length}</b></summary><small class="left-desc">${desc}</small>${extra}
+    html += `<details class="left-kind${special ? " special" : ""}"><summary><span>${name}</span><b>${list.length}</b></summary><small class="left-desc">${desc}</small>${extra}${
+      ["evolve", "trade", "breed", "myth", "other"].includes(k) ? "" : `<button class="left-go" data-m="${k === "catch" ? "wild" : k}" data-t="${esc(t.key)}">📍 Show in Where to go</button>`}
       <div class="left-mons">${list.map(([id, sub, also]) => `<button class="left-mon${sub === "tradein" ? " tradein" : ""}" data-id="${id}" data-t="${esc(t.key)}"${
         sub === "tradein" ? ` title="Trade one in first, then breed it"` : ""}>${esc(nameOf(id))}${also && also.length ? ` <small>${also[0] === "npc" ? "in-game trade" : `or ${also.map((x) => esc(KIND_SHORT[x])).join(" / ")}`}</small>` : ""}</button>`).join("")}</div></details>`;
   }
@@ -1889,6 +1893,8 @@ $("statsBody").addEventListener("change", (e) => {
   $("leftStats").innerHTML = leftStatsHtml(leftTab);
 });
 $("statsBody").addEventListener("click", (e) => {
+  const go = e.target.closest(".left-go");
+  if (go) { $("menu").close(); openNext(trackerByKey(go.dataset.t) || cur, go.dataset.m); return; }
   const b = e.target.closest(".left-mon");
   if (!b) return;
   $("menu").close();
@@ -2362,11 +2368,87 @@ window.markBadges = () => {
 window.tagsHtml = (id) => {
   const ex = exclusiveOf(id), tags = [];
   if (ex) tags.push(`<span>${ex.map((v) => `<em class="ver-tag" style="--c:${CATCHABLE.versions[v][1]};--ink:${inkFor(CATCHABLE.versions[v][1])}">${esc(CATCHABLE.versions[v][0])}</em>`).join("")} only</span>`);
+  const from = evoFrom(id);
+  if (from) tags.push(`<span class="evo-tag">⤴ Can evolve now: you have ${esc(nameOf(from))}${evoNote(id, from)}</span>`);
   if (tradeOnly(id)) tags.push(`<span>⇄ Evolves by trade</span>`);
   if (MYTHICAL.has(+speciesOf(id))) tags.push(`<span>★ Mythical · usually event-only</span>`);
   return tags.length ? `<div class="det-tags">${tags.join("")}</div>` : "";
 };
 window.markBadges();
+
+// ---------- "Can evolve now": missing Pokémon whose earlier stage is already caught in this tab ----------
+// A generation's Living tab only holds that generation, so there the earlier stage can be in another Living tab (Golbat → Crobat).
+let evoSlots = null;   // slots by section and species: { tab, all: Set of this tab's ids, by: "section|species" -> ids, others: other tabs' progress }
+const hasEvo = (x) => done.has(x) || evoSlots.others.some((p) => p.has(x));
+function buildEvoSlots() {
+  const ids = targetIds(cur), by = new Map();
+  const others = cur.living && !cur.composite && !cur.g.home ? TRACKERS.filter((t) => t.living && !t.composite && !t.g.home && t !== cur) : [];
+  for (const id of [...ids, ...others.flatMap((t) => targetIds(t))]) { const k = `${secOf(id)}|${+speciesOf(id)}`; if (!by.has(k)) by.set(k, []); by.get(k).push(id); }
+  evoSlots = { tab: cur, all: new Set(ids), by, others: others.map((t) => progress[t.key]) };
+}
+const EVO_HOME = { Alolan: ["usum"], Galarian: ["swsh", "ioa", "ct"], Hisuian: ["pla"], Paldean: ["sv", "kitakami", "blueberry"] };
+// In their own region these only evolve into the regional form (Pikachu in Alola, Koffing in Galar).
+const EVO_REGION_ONLY = { usum: [26, 103, 105], swsh: [110, 122], ioa: [110, 122], ct: [110, 122] };
+const NO_EVOLVE = /\bCap\b|Partner|Cosplay|Rock Star|Belle|Pop Star|Ph\.D|Libre|Bloodmoon|Eternal/;   // these forms never evolve, or aren't evolved into
+const LATER_OF = { ...REGIONAL_LATER, 866: "Galarian" };   // later stages only one regional form evolves into
+const affixOf = (id) => nameOf(id).replace(POKEMON[+speciesOf(id) - 1], "").trim();   // "Alolan", "♀", "Winter"...
+// The caught earlier stage this one can evolve from, or 0.
+function evoFrom(id) {
+  if (!evoSlots || evoSlots.tab !== cur) buildEvoSlots();
+  if (!evoSlots.all.has(id) || done.has(id)) return 0;
+  const sp = +speciesOf(id), info = DETAILS.sp[sp], name = nameOf(id);
+  if (!info || !info.f || NO_EVOLVE.test(name)) return 0;
+  const t = cur.composite ? trackerByKey(SECTION_KEYS[secOf(id)]) : cur, game = t.game && t.game.id;
+  let from = (evoSlots.by.get(`${secOf(id)}|${+info.f}`) || []).filter((x) => !NO_EVOLVE.test(nameOf(x)));
+  const region = (name.match(REGIONAL_FORM) || [])[1] || "", affix = affixOf(id), need = region ? affix : LATER_OF[sp] || affix;
+  const art = from.filter((x) => /Artisan/.test(nameOf(x)));
+  if (art.length) from = /Masterpiece/.test(affix) ? art : from.filter((x) => !art.includes(x));
+  if (/Dusk/.test(affix) && from.some((x) => /Own Tempo/.test(nameOf(x)))) from = from.filter((x) => /Own Tempo/.test(nameOf(x)));
+  else {
+    const same = from.filter((x) => affixOf(x) === need), alike = same.length ? same : from.filter((x) => region && nameOf(x).includes(region));
+    if (alike.length) from = alike;
+    else {
+      if (region && t.game && !EVO_HOME[region].includes(game)) return 0;   // Pikachu only becomes Alolan Raichu in Alola
+      from = from.filter((x) => !regionOf(x) && !/Own Tempo/.test(nameOf(x)));
+    }
+    if (!region && (EVO_REGION_ONLY[game] || []).includes(sp)) return 0;
+  }
+  const sex = info.e.every((c) => /\(female\)/.test(c)) ? "♀" : info.e.every((c) => /\(male\)/.test(c)) ? "♂" : "";   // Combee ♀ → Vespiquen
+  if (sex) from = from.filter((x) => !/[♂♀]$/.test(nameOf(x)) || +info.f === 29 || +info.f === 32 || nameOf(x).endsWith(sex));
+  return from.find(hasEvo) || 0;
+}
+// When only a general slot is ticked but one certain form evolves into this.
+function evoNote(id, from) {
+  const need = LATER_OF[+speciesOf(id)] || (/Dusk/.test(affixOf(id)) && "Own Tempo") || (/Masterpiece/.test(affixOf(id)) && "Artisan");
+  return need && !nameOf(from).includes(need) ? ` (has to be the ${need} one)` : "";
+}
+window.markEvo = () => {
+  buildEvoSlots();
+  const on = document.body.classList.contains("evo-only");
+  boxesEl.querySelectorAll(".box").forEach((box) => {
+    let changed = false;
+    for (const s of box.querySelectorAll(".slot[data-id]")) {
+      const id = +s.dataset.id, from = evoFrom(id), mark = s.querySelector(".slot-evo");
+      if (from && !mark) s.insertAdjacentHTML("beforeend", `<b class="slot-evo" title="Can evolve now: you have ${esc(nameOf(from))}">⤴</b>`);
+      else if (!from && mark) mark.remove();
+      const hide = on && !from && !s.classList.contains("keep");   // "keep" = you just marked it: stays until the filter is switched again
+      if (s.classList.contains("noevo") !== hide) { s.classList.toggle("noevo", hide); changed = true; }
+    }
+    if (changed) updateBox(box);
+  });
+};
+const EVO_KEY = "dexBoxTracker.evoOnly";   // per tab, like Missing only
+const evoTabs = () => { const v = readStore(EVO_KEY, {}); return v && typeof v === "object" ? v : {}; };
+window.applyEvo = () => { $("evoOnly").checked = !!evoTabs()[cur.key]; document.body.classList.toggle("evo-only", $("evoOnly").checked); };
+$("evoOnly").addEventListener("change", (e) => {
+  const tabs = evoTabs();
+  if (e.target.checked) tabs[cur.key] = true; else delete tabs[cur.key];
+  writeStore(EVO_KEY, tabs);
+  document.body.classList.toggle("evo-only", e.target.checked);
+  boxesEl.querySelectorAll(".box.keep, .slot.keep").forEach((b) => b.classList.remove("keep"));
+  markEvo();
+});
+window.applyEvo(); window.markEvo();
 
 // "Exclusives" dropdown (per tab, both sides): show only this tab's version exclusives, either any version's or
 // just the ones you can get in the ticked games (White + White 2). Nothing ticked = off.
@@ -2407,14 +2489,68 @@ window.applyExcl(); window.markExcl();
 
 // ---------- "Where to go next": missing Pokémon grouped by catch spot ----------
 function nextGames(t) {
-  if (t.living) return (g) => LOCATIONS.games[g][0] === t.g.gen && !LOCATIONS.games[g][2];
+  if (t.living) return (g) => LOCATIONS.games[g][0] === t.g.gen;
   return t.game ? (g) => locGameMatch(t.game.id, LOCATIONS.games[g][2]) : (g) => LOCATIONS.games[g][0] === t.g.gen && !LOCATIONS.games[g][2];
 }
 const NEXT_BEST_KEY = "dexBoxTracker.nextBest", NEXT_UNDER_KEY = "dexBoxTracker.nextUnder";
-$("nextBtn").addEventListener("click", () => { nextQuery = ""; nextReturn = null; nextStops = 5; renderNext(cur); });
+// method = open it already filtered to one way of catching (from the Stats groups).
+function openNext(t, method = "") { nextQuery = ""; nextReturn = null; nextStops = 5; nextMethod = method; renderNext(t); }
+$("nextBtn").addEventListener("click", () => openNext(cur));
+// The "How" filter: every way a catch spot counts as. A Super Rod spot is "superrod" and "water"; grass at night is "night" and "wild".
+let nextMethod = "";
+const TIME_KINDS = new Set(["day", "night", "weekday", "season"]);
+const METHODS = [["wild", "🌿 Grass, caves and other normal spots"], ["water", "🎣 Any fishing or surfing"], ["oldrod", "🎣 Old Rod"], ["goodrod", "🎣 Good Rod"],
+  ["superrod", "🎣 Super Rod"], ["surf", "🏄 Surfing"], ...LEFT_KINDS.filter(([k]) => !["catch", "water", "evolve", "trade", "breed", "myth", "other"].includes(k))
+    .map(([k, name]) => [k, name.replace(/ only$/, "")])];
+function methodsOf(g, place, [how, , lv, , when], sp) {
+  const label = LOCATIONS.games[g][1], k = specialOf(label, place, how, when || "", sp, lv), out = new Set([k || "wild"]);
+  if (TIME_KINDS.has(k)) out.add(specialOf(label, place, how, "", sp, lv) || "wild");
+  const own = { "Old Rod": "oldrod", "Good Rod": "goodrod", "Super Rod": "superrod" }[how] || (/^Surfing/.test(how) ? "surf" : "");
+  if (own) { out.add(own); out.add("water"); }
+  return out;
+}
+// "Available now": the time, weekday or season a spot needs, against the phone's clock (or one you pick: only until the
+// app closes, so it can't be left on the wrong time). Swarms, the radio, slot 2... aren't about the clock, so they stay.
+const NEXT_NOW_KEY = "dexBoxTracker.nextNow";
+const nextClock = { time: "", day: "", season: "" };   // "" = the phone's clock
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], SEASONS = ["Spring", "Summer", "Autumn", "Winter"];
+function gameTime(gen, hour) {   // Morning / Day / Night at that hour (Bulbapedia); Gen 7 only has day and night encounters
+  if (gen >= 7) return hour >= 6 && hour < 18 ? "Day" : "Night";
+  return hour >= 4 && hour < 10 ? "Morning" : hour >= 10 && hour < (gen === 2 ? 18 : 20) ? "Day" : "Night";
+}
+const phoneDay = (d = new Date()) => DAYS[d.getDay()], phoneSeason = (d = new Date()) => SEASONS[d.getMonth() % 4];   // Gen 5: a new season every month
+const isMoon = (name) => /Moon$/.test(name || "");
+const playingMoon = (t) => isMoon(readStore(NEXT_VER_KEY, {})[t.key]);
+const phoneTime = (gen, moon) => gameTime(gen, (new Date().getHours() + (moon ? 12 : 0)) % 24);   // Moon and Ultra Moon run 12 hours ahead
+function availableNow(when, g, vs, t) {
+  if (!when) return true;
+  const times = when.match(/\b(Morning|Day|Night)\b/g), days = when.match(/\b(Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day\b/g), seasons = when.match(/\b(Spring|Summer|Autumn|Winter)\b/g);
+  const moon = playingMoon(t) || (vs.length > 0 && vs.every((v) => isMoon(LOCATIONS.versions[v][0])));
+  return (!times || times.includes(nextClock.time || phoneTime(LOCATIONS.games[g][0], moon)))
+    && (!days || days.includes(nextClock.day || phoneDay())) && (!seasons || seasons.includes(nextClock.season || phoneSeason()));
+}
+function clockKinds(fits) {   // which clocks matter in this tab's games
+  const all = new Set();
+  for (const entries of Object.values(LOCATIONS.at)) for (const [g, lines] of entries) if (fits(g)) for (const l of lines) for (const w of l[1]) if (w[4]) all.add(w[4]);
+  const has = (re) => [...all].some((w) => re.test(w));
+  return { times: ["Morning", "Day", "Night"].filter((x) => has(new RegExp(`\\b${x}\\b`))), days: has(/[a-z]day\b/), seasons: has(/Spring|Summer|Autumn|Winter/) };
+}
+function clockHtml(t, kinds, on) {
+  if (!kinds.times.length && !kinds.days && !kinds.seasons) return "";
+  const pick = (key, now, list) => `<select data-clock="${key}" aria-label="${key}"><option value="">${now} (phone)</option>${
+    list.map((x) => `<option${nextClock[key] === x ? " selected" : ""}>${x}</option>`).join("")}</select>`;
+  const what = [kinds.times.length && "time", kinds.days && "day", kinds.seasons && "season"].filter(Boolean);
+  return `<label class="toggle"><input type="checkbox" id="nextNow"${on ? " checked" : ""}><span>Available now <small>(hides spots the ${
+    what.length > 1 ? `${what.slice(0, -1).join(", ")} or ${what.at(-1)}` : what[0]} rules out)</small></span></label>${on ? `<div class="next-clock">${
+    kinds.times.length ? pick("time", phoneTime(t.g.gen, playingMoon(t)), kinds.times) : ""}${kinds.days ? pick("day", phoneDay(), DAYS) : ""}${
+    kinds.seasons ? pick("season", phoneSeason(), SEASONS) : ""}${t.g.gen === 7 && kinds.times.length ? `<small>Moon and Ultra Moon run 12 hours ahead: pick your game under Best next places.</small>` : ""}</div>` : ""}`;
+}
 $("details").addEventListener("change", (e) => {
-  if (e.target.id !== "nextBest" && e.target.id !== "nextUnder") return;
-  writeStore(e.target.id === "nextBest" ? NEXT_BEST_KEY : NEXT_UNDER_KEY, e.target.checked);
+  if (e.target.id === "nextMethod") { nextMethod = e.target.value; nextStops = 5; renderNext(nextTab || cur, true); return; }
+  if (e.target.dataset.clock) { nextClock[e.target.dataset.clock] = e.target.value; renderNext(nextTab || cur, true); return; }
+  const key = { nextBest: NEXT_BEST_KEY, nextUnder: NEXT_UNDER_KEY, nextNow: NEXT_NOW_KEY }[e.target.id];
+  if (!key) return;
+  writeStore(key, e.target.checked);
   renderNext(nextTab || cur, true);
 });
 let nextTab = null;   // the tab "Where to go next" was opened for
@@ -2453,7 +2589,8 @@ $("details").addEventListener("change", (e) => {
   const all = readStore(NEXT_VER_KEY, {});
   if (e.target.value) all[nextTab.key] = LOCATIONS.versions[e.target.value][0]; else delete all[nextTab.key];
   writeStore(NEXT_VER_KEY, all);
-  nextStops = 5; drawBest();
+  nextStops = 5;
+  if (nextTab.g.gen === 7 && readStore(NEXT_NOW_KEY, false)) renderNext(nextTab, true); else drawBest();   // Moon's clock is 12 hours off
 });
 $("details").addEventListener("click", (e) => {
   if (e.target.id === "bestMore") { nextStops += 5; drawBest(); return; }
@@ -2474,21 +2611,28 @@ async function renderNext(t, keepScroll) {
     return;
   }
   const bestOnly = readStore(NEXT_BEST_KEY, false), underOnly = readStore(NEXT_UNDER_KEY, false);
-  const fits = nextGames(t), groups = new Map(), nowhere = [];
+  const fits = nextGames(t), groups = new Map(), nowhere = [], later = [], byMethod = new Map();
+  const kinds = clockKinds(fits), hasClock = kinds.times.length > 0 || kinds.days || kinds.seasons, nowOn = hasClock && readStore(NEXT_NOW_KEY, false);
   const have = progress[t.key], missing = targetIds(t).filter((id) => !have.has(id));   // t isn't always the tab on screen
   for (const id of missing) {
     const key = catchKey(id), regional = REGIONAL_FORM.test(nameOf(id));
     const entries = LOCATIONS.at[key] || (!regional && LOCATIONS.at[speciesOf(id)]) || [];
     // Every spot in this tab's games: [game, place, ways (not trades), version tag, its best rate]
-    const spots = [];
+    const spots = [], notNow = [], mine = new Set();
+    let any = false;
     for (const [g, lines] of entries) {
       if (!fits(g)) continue;
       for (const l of lines) {
-        const ways = l[1].filter(([how]) => !/^Trade/.test(how));
+        let ways = l[1].filter(([how]) => !/^Trade/.test(how));
+        if (ways.length) any = true;
+        ways = ways.filter((w) => { const m = methodsOf(g, l[0], w, +speciesOf(id)); m.forEach((x) => mine.add(x)); return !nextMethod || m.has(nextMethod); });
+        if (nowOn) ways = ways.filter((w) => availableNow(w[4], g, l[2], t) || !notNow.push(w));
         if (ways.length) spots.push([g, l, ways, l[4] || "", Math.max(...ways.map((w) => w[1] || 0))]);
       }
     }
-    if (!spots.length) { nowhere.push(id); continue; }
+    mine.forEach((m) => byMethod.set(m, (byMethod.get(m) || 0) + 1));
+    if (!any) { nowhere.push(id); continue; }
+    if (!spots.length) { if (notNow.length) later.push([id, notNow]); continue; }
     const evoLv = evolveLevel(id);   // found below the level it evolves at → "↓ Lv 15"
     const underOf = (ways) => { const lv = ways.map((w) => w[2]).filter((x) => x > 0); const m = lv.length ? Math.min(...lv) : 0; return evoLv && m && m < evoLv ? m : 0; };
     // Lowest under-leveled spot anywhere in this tab's games, so cards elsewhere can point to it.
@@ -2518,23 +2662,29 @@ async function renderNext(t, keepScroll) {
     : info && info.low ? `<b class="next-under elsewhere" title="Can be caught under-leveled elsewhere: Lv ${info.low.lv} at ${esc(info.low.place)}${multiGame ? ` (${esc(LOCATIONS.games[info.low.g][1])})` : ""}, evolves at Lv ${info.evoLv}">↓ elsewhere</b>` : ""}<img src="${Offline.src(id, setFor(t))}" alt="" loading="lazy"><span>${esc(nameOf(id))}${
     info ? `<span class="next-ways">${waysText(info.ways)}</span>${info.only && !onlyVs(info) ? `<small>${esc(info.only)}</small>` : ""}` : ""}</span></button>`;
   const multiGame = new Set(list.map((x) => x.g)).size > 1;
-  $("detailsBody").innerHTML = `${head}<p class="det-none">${missing.length} missing · ${list.length} places, most missing first. Tap a Pokémon for details.</p>
-    <div class="det-best"><label class="toggle"><input type="checkbox" id="nextBest"${bestOnly ? " checked" : ""}><span>Best rates only <small>(each Pokémon only where its encounter rate is highest)</small></span></label>
+  const methodName = (METHODS.find(([k]) => k === nextMethod) || [, ""])[1];
+  $("detailsBody").innerHTML = `${head}<p class="det-none">${missing.length} missing · ${list.length} place${list.length === 1 ? "" : "s"}, most missing first. Tap a Pokémon for details.</p>
+    <label class="next-how"><span>How</span><select id="nextMethod"><option value="">Any way</option>${METHODS.filter(([k]) => byMethod.has(k) || k === nextMethod)
+      .map(([k, name]) => `<option value="${k}"${k === nextMethod ? " selected" : ""}>${esc(name)} (${byMethod.get(k) || 0})</option>`).join("")}</select></label>
+    <div class="det-best">${clockHtml(t, kinds, nowOn)}<label class="toggle"><input type="checkbox" id="nextBest"${bestOnly ? " checked" : ""}><span>Best rates only <small>(each Pokémon only where its encounter rate is highest)</small></span></label>
     <label class="toggle"><input type="checkbox" id="nextUnder"${underOnly ? " checked" : ""}><span>Under-leveled only <small>(evolved Pokémon found below the level they evolve at)</small></span></label></div>
+    ${!list.length && (nextMethod || nowOn) ? `<p class="det-none next-gone">Nothing you're missing ${nextMethod ? `is caught by <b>${esc(methodName.replace(/^\S+ /, ""))}</b> in this tab's games` : "can be caught"}${nowOn ? " right now" : ""}.</p>` : ""}
     ${list.length ? `<div id="nextBestPlaces" class="best-places">${bestHtml(list)}</div>` : ""}
     <input type="search" id="nextSearch" class="next-search" placeholder="Search places (e.g. Route 12, Cave)" value="${esc(nextQuery)}" autocomplete="off">
     <p id="nextNone" class="det-none" hidden>No places match.</p>
     <div class="det-locs next-list">${list.map((x) => `<details data-key="${esc(x.g + "|" + x.place)}" data-place="${esc((LOCATIONS.games[x.g][1] + " " + x.place).toLowerCase())}"><summary>${multiGame ? `<small>${esc(LOCATIONS.games[x.g][1])}</small> ` : ""}${esc(x.place)}${(() => { const n = [...x.mons.values()].filter((m) => m.under).length;
       return n ? `<b class="next-under-flag" title="${n} under-leveled">↓ ${n}</b>` : ""; })()}<span>${x.mons.size}</span></summary>
       <div class="next-mons">${[...x.mons].sort((a, b) => b[1].best - a[1].best).map(([id, info]) => chip(id, info)).join("")}</div></details>`).join("")}
-    ${nowhere.length && !underOnly ? `<details data-place="can't be caught here trade evolve breed"><summary>Can't be caught here (trade, evolve or breed)<span>${nowhere.length}</span></summary><div class="next-mons">${nowhere.map((id) => chip(id, null)).join("")}</div></details>` : ""}</div>`;
+    ${later.length ? `<details class="next-later" data-place="not right now other time day season"><summary>🕒 Not right now (another time, day or season)<span>${later.length}</span></summary><div class="next-mons">${
+      later.map(([id, ways]) => chip(id, { ways, only: "" })).join("")}</div></details>` : ""}
+    ${nowhere.length && !underOnly && !nextMethod ? `<details data-place="can't be caught here trade evolve breed"><summary>Can't be caught here (trade, evolve or breed)<span>${nowhere.length}</span></summary><div class="next-mons">${nowhere.map((id) => chip(id, null)).join("")}</div></details>` : ""}</div>`;
   filterNext();
   if (nextFocus) {   // opened from a catch spot: show that place open, or say there's nothing left there
     const f = nextFocus; nextFocus = null;
     const d = [...document.querySelectorAll(".next-list > details")].find((x) => x.dataset.key === f.key);
     if (d) { d.open = true; d.classList.add("next-focus"); d.scrollIntoView({ block: "start" }); }
     else $("nextNone").insertAdjacentHTML("beforebegin", `<p class="det-none next-gone">Nothing left to catch at <b>${esc(f.place)}</b> in this tab's games${
-      bestOnly ? " (or it's hidden by Best rates only)" : ""}.</p>`);
+      bestOnly || nowOn || underOnly ? " (or it's hidden by a filter above)" : ""}.</p>`);
   }
 }
 let nextFocus = null;
@@ -2544,7 +2694,7 @@ function filterNext() {
   const q = nextQuery.trim().toLowerCase(), all = [...document.querySelectorAll(".next-list > details")];
   let shown = 0;
   for (const d of all) { const hit = !q || d.dataset.place.includes(q); d.hidden = !hit; if (hit) shown++; }
-  $("nextNone").hidden = shown > 0;
+  $("nextNone").hidden = shown > 0 || !q;
 }
 $("details").addEventListener("input", (e) => {
   if (e.target.id !== "nextSearch") return;

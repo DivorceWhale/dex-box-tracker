@@ -563,22 +563,22 @@ dialog .link-btn { background: none !important; border: 0 !important; color: var
 .excl-list .ver-tag { font-size: .65rem; padding: 2px 5px; }
 
 /* Hide empty gaps: with a filter on, the boxes dissolve and what's left closes up into one list */
-body:not(.missing-only, .catch-only, .gen-only, .excl-only) #compactWrap { display: none; }
-body.compact:is(.missing-only, .catch-only, .gen-only, .excl-only) {
+body:not(.missing-only, .catch-only, .gen-only, .excl-only, .evo-only) #compactWrap { display: none; }
+body.compact:is(.missing-only, .catch-only, .gen-only, .excl-only, .evo-only) {
   & main #boxes { display: grid; grid-template-columns: repeat(var(--cols, 6), minmax(0, 1fr)); gap: 5px; align-items: start;
     background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px; }
   & main #boxes::after { grid-column: 1 / -1; }
   & .box, & .grid { display: contents; }
-  & .box-head, & .slot.empty, & .slot.uncatch, & .slot.offgen, & .slot.offver { display: none; }
+  & .box-head, & .slot.empty, & .slot.uncatch, & .slot.offgen, & .slot.offver, & .slot.noevo { display: none; }
   & .jump-row label, & #boxJump { display: none; }
   & .slot.gen-start::before { display: none; }   /* the Pokémon it marks may be hidden */
   & .slot.gen-start { border-left: 2px solid transparent; }
 }
 body.compact.missing-only .slot.done:not(.keep) { display: none; }
-body.compact:is(.missing-only, .catch-only, .gen-only, .excl-only) .slot.peek { display: flex; visibility: visible; }
+body.compact:is(.missing-only, .catch-only, .gen-only, .excl-only, .evo-only) .slot.peek { display: flex; visibility: visible; }
 body.compact.missing-only .slot.done.peek:not(.keep) { display: flex; visibility: visible; }
 @media (min-width: 700px) {
-  body.compact:is(.missing-only, .catch-only, .gen-only, .excl-only) main #boxes { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
+  body.compact:is(.missing-only, .catch-only, .gen-only, .excl-only, .evo-only) main #boxes { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
 }
 /* Evolution shopping list */
 .shop-head { margin-top: 18px; }
@@ -587,3 +587,26 @@ body.compact.missing-only .slot.done.peek:not(.keep) { display: flex; visibility
 /* Jumped to from search or Stats while a filter hides it (box view) */
 body:not(.compact) .slot.peek { visibility: visible !important; }
 body:not(.compact) .box:has(.slot.peek) { display: block !important; }
+/* Can evolve now: ⤴ in the top-left corner (after the ↓ if there is one) and its filter */
+.slot .slot-evo { position: absolute; top: 2px; left: 2px; font-size: .62rem; font-weight: 900; line-height: 1; padding: 2px 3px;
+  border-radius: 3px; background: #6fa8ff; color: #0b1a33; box-shadow: 0 0 0 1px rgba(0,0,0,.3); pointer-events: none; z-index: 1; }
+.slot.under .slot-evo { left: 17px; }
+.slot.gen-start .slot-evo { top: 16px; }
+.slot.done .slot-evo { display: none; }
+.evo-tag { color: #2f6fd6; }
+@media (prefers-color-scheme: dark) { .evo-tag { color: #8fbaff; } }
+.evo-only .slot.noevo { visibility: hidden; }
+.evo-only .box.all-off { display: none; }
+.evo-only.missing-only .box.catch-full:not(.keep) { display: none; }
+.evo-only #boxes:not(:has(.box:not(.all-off)))::after {
+  content: "Nothing can evolve right now"; display: block; text-align: center; color: var(--muted); padding: 40px 0;
+}
+/* Where to go: "How" filter and the clock */
+.next-how { display: flex; align-items: center; gap: 8px; margin: 8px 0; font-size: .82rem; color: var(--muted); }
+.next-how select { flex: 1; min-width: 0; font-size: .9rem; padding: 8px 10px; }
+.next-how select, .next-clock select { font-family: inherit; color: var(--text); background: var(--slot); border: 1px solid var(--line); border-radius: 10px; }
+.next-clock { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+.next-clock select { flex: 1 1 30%; min-width: 0; font-size: .82rem; padding: 6px 8px; }
+.next-clock small { flex-basis: 100%; color: var(--muted); font-size: .72rem; }
+.left-go { font: inherit; font-size: .78rem; font-weight: 600; margin: 6px 12px 0; padding: 6px 10px; border-radius: 9px; border: 1px solid var(--line);
+  background: var(--card); color: var(--text); cursor: pointer; }
