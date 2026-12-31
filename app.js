@@ -207,6 +207,37 @@ const SPRITE_SETS = [
   { id: "sv", group: "Gen 9 games", name: "Scarlet / Violet", url: game("generation-ix/scarlet-violet", "webp"), max: 1025, smooth: true },
   { id: "za", group: "Gen 9 games", name: "Legends: Z-A", url: game("generation-ix/legends-za", "webp"), max: 1025, smooth: true },
 ];
+// Pictures the sprite collection has under another name, mixed up or missing: set -> { file the app asks for: file to use }.
+const SHOW = "other/showdown/", USUM_DIR = "versions/generation-vii/ultra-sun-ultra-moon/", SV_DIR = "versions/generation-ix/scarlet-violet/";
+const FURFROU_BW = "versions/generation-v/black-white/animated/676-";
+const FIX_3D = {
+  925: SHOW + "925-four.gif", 10257: SHOW + "925.gif",                      // 925.gif there is the Family of Three
+  10158: SHOW + "25.gif", 10160: "versions/generation-viii/sword-shield/10160.webp",   // both had the wrong cap
+  "666-high-plains": SHOW + "666-highplains.gif", "666-poke-ball": SHOW + "666-pokeball.gif", "666-icy-snow": USUM_DIR + "666-icy-snow.gif",
+  "676-la-reine": SHOW + "676-lareine.gif", "412-sandy": USUM_DIR + "412-sandy.gif", "412-trash": USUM_DIR + "412-trash.gif",
+  "592-female": SHOW + "female/592.gif", "593-female": SHOW + "female/593.gif", "668-female": SHOW + "female/668.gif",
+  // These look the same as the normal form (only the stamp underneath differs).
+  "854-antique": SHOW + "854.gif", "1012-artisan": SHOW + "1012.gif", "1013-masterpiece": SHOW + "1013.gif",
+};
+// Alcremie is saved without "-sweet" there ("869-ruby-cream-berry").
+for (const f of FORM.values()) if (/^869-.*-sweet$/.test(f.file)) FIX_3D[f.file] = `${SHOW}${f.file.replace(/-sweet$/, "")}.gif`;
+const HOME_DIR = "other/home/";
+const SPRITE_FIX = {
+  anim3d: FIX_3D, "xy-anim": FIX_3D,
+  home: {
+    "592-female": HOME_DIR + "female/592.png", "593-female": HOME_DIR + "female/593.png", "668-female": HOME_DIR + "female/668.png",
+    10158: HOME_DIR + "25.png", 10159: HOME_DIR + "133.png",
+    "854-antique": HOME_DIR + "854.png", "855-antique": HOME_DIR + "855.png", "1012-artisan": HOME_DIR + "1012.png", "1013-masterpiece": HOME_DIR + "1013.png",
+  },
+  // Furfrou's trims are saved under each other's names.
+  "bw-anim": {
+    "676-heart": FURFROU_BW + "kabuki.gif", "676-kabuki": FURFROU_BW + "star.gif", "676-la-reine": FURFROU_BW + "heart.gif",
+    "676-matron": FURFROU_BW + "la-reine.gif", "676-star": FURFROU_BW + "matron.gif",
+  },
+  // The Original Cap had no cap, Blue-Striped Basculin was red, female Meowstic was the male, Komala didn't move.
+  usum: { 10094: SHOW + "10094.gif", 10016: SHOW + "10016.gif", 10025: USUM_DIR + "female/678.gif", 775: SHOW + "775.gif" },
+  sv: { 10022: SV_DIR + "10023.webp", 10023: SV_DIR + "10022.webp" },       // Black and White Kyurem are swapped
+};
 // Sets that are one game's own Pokédex: on Gen 1–6 tabs these can hide Pokémon not in that game.
 const GAME_DEX = new Set(["lgpe", "swsh", "bdsp", "pla", "sv", "za"]);
 for (const s of SPRITE_SETS) {
@@ -217,12 +248,19 @@ for (const s of SPRITE_SETS) {
     : FORM_FILES[s.id === "xy-anim" ? "anim3d" : s.id] || [];
   s.formFiles = new Set(files);
   s.femaleFiles = new Set(FEMALE_FILES[s.id === "xy-anim" ? "anim3d" : s.id] || []);
+  const fix = SPRITE_FIX[s.id];
+  if (fix) {
+    const plain = s.url;
+    s.url = (id) => (fix[fileOf(id)] ? SPRITE_BASE + fix[fileOf(id)] : plain(id));
+    for (const f of Object.keys(fix)) if (!/^\d+$/.test(f) || +f > 10000) s.formFiles.add(f);
+  }
 }
 function hasSprite(set, id) {
   if (isLiv(id)) {
     const file = fileOf(id);
     if (file.startsWith("female/")) return set.femaleFiles.has(file);
-    return +file > 10000 ? set.formFiles.has(file) : +file <= set.max && (!set.avail || set.avail.has(+file));
+    // Forms are a number over 10000 or a name ("201-b", "666-polar").
+    return !/^\d+$/.test(file) || +file > 10000 ? set.formFiles.has(String(file)) : +file <= set.max && (!set.avail || set.avail.has(+file));
   }
   return isForm(id) ? set.formFiles.has(fileOf(id)) : baseId(id) <= set.max && (!set.avail || set.avail.has(baseId(id)));
 }
