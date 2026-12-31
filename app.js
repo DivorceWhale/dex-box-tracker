@@ -235,7 +235,8 @@ const SPRITE_FIX = {
     "676-matron": FURFROU_BW + "la-reine.gif", "676-star": FURFROU_BW + "matron.gif",
   },
   // The Original Cap had no cap, Blue-Striped Basculin was red, female Meowstic was the male, Komala didn't move.
-  usum: { 10094: SHOW + "10094.gif", 10016: SHOW + "10016.gif", 10025: USUM_DIR + "female/678.gif", 775: SHOW + "775.gif" },
+  usum: { 10094: SHOW + "10094.gif", 10016: SHOW + "10016.gif", 10025: USUM_DIR + "female/678.gif", 775: SHOW + "775.gif",
+    803: SHOW + "803.gif", 804: SHOW + "804.gif", 805: SHOW + "805.gif", 806: SHOW + "806.gif", 807: SHOW + "807.gif" },   // that folder stops at 802
   sv: { 10022: SV_DIR + "10023.webp", 10023: SV_DIR + "10022.webp" },       // Black and White Kyurem are swapped
 };
 // Sets that are one game's own Pokédex: on Gen 1–6 tabs these can hide Pokémon not in that game.
@@ -252,7 +253,7 @@ for (const s of SPRITE_SETS) {
   if (fix) {
     const plain = s.url;
     s.url = (id) => (fix[fileOf(id)] ? SPRITE_BASE + fix[fileOf(id)] : plain(id));
-    for (const f of Object.keys(fix)) if (!/^\d+$/.test(f) || +f > 10000) s.formFiles.add(f);
+    for (const f of Object.keys(fix)) if (!/^\d+$/.test(f) || +f > 10000) s.formFiles.add(f); else s.avail?.add(+f);
   }
 }
 function hasSprite(set, id) {
