@@ -813,7 +813,11 @@ function goToPokemon(id) {
   if (!slot) return;
   slot.closest(".box")?.classList.add("keep");
   boxesEl.querySelectorAll(".slot.peek").forEach((x) => x.classList.remove("peek"));
-  slot.classList.add("peek");   // Hide empty gaps: show the searched one even if a filter hides it
+  // Hidden by a filter: show it only while it's highlighted, so it doesn't look like part of the filtered list.
+  if (filteredOut(slot) || (document.body.classList.contains("missing-only") && slot.matches(".done:not(.keep)"))) {
+    slot.classList.add("peek");
+    toast(`${nameOf(id)} is hidden by your filters. Showing it for a moment.`);
+  }
   setHeaderHeight();
   slot.scrollIntoView({ behavior: "smooth", block: "center" });
   // Highlight the box it lands on: a bright pulsing outline that stays a few seconds (or until the next search).
@@ -821,7 +825,7 @@ function goToPokemon(id) {
   void slot.offsetWidth;   // restart the animation
   slot.classList.add("found");
   clearTimeout(goToPokemon.timer);
-  goToPokemon.timer = setTimeout(() => slot.classList.remove("found"), 6000);
+  goToPokemon.timer = setTimeout(() => slot.classList.remove("found", "peek"), 6000);
 }
 
 function runSearch() {
@@ -1266,6 +1270,7 @@ function locationsInner(id) {
 // (same search, same places open, same scroll), instead of closing everything.
 let nextReturn = null;
 const nextCard = () => document.querySelector("#details .details-card");
+const placeKey = (d) => d.dataset.key || d.dataset.place;
 async function closeDetails() {
   const r = nextReturn;
   nextReturn = null;
@@ -1274,6 +1279,11 @@ async function closeDetails() {
   await renderNext(r.t, true);
   document.querySelectorAll(".next-list > details").forEach((d) => { d.open = r.open.includes(d.dataset.key || d.dataset.place); });
   nextCard().scrollTop = r.scroll;
+  // Marking one caught shrinks and re-sorts the places: keep the place you were in at the same height on screen
+  // (or, if it's finished and gone, the next one down).
+  const now = new Map([...document.querySelectorAll(".next-list > details:not([hidden])")].map((d) => [placeKey(d), d]));
+  const at = r.order.indexOf(r.place), key = [...r.order.slice(at), ...r.order.slice(0, Math.max(at, 0)).reverse()].find((k) => now.has(k));
+  if (key) nextCard().scrollTop += now.get(key).getBoundingClientRect().top - r.top;
 }
 $("detailsClose").addEventListener("click", closeDetails);
 $("details").addEventListener("click", (e) => {
@@ -1284,7 +1294,10 @@ $("details").addEventListener("click", (e) => {
   if (link) { showDetails(+link.dataset.sp); nextCard().scrollTop = 0; }   // jump to the related Pokémon's details
   const mon = e.target.closest(".next-mon");
   if (mon) {   // from the "Where to go next" list: remember where you were
+    const place = mon.closest("details");
     nextReturn = { t: nextTab || cur, query: nextQuery, scroll: nextCard().scrollTop,
+      place: placeKey(place), top: place.getBoundingClientRect().top,
+      order: [...document.querySelectorAll(".next-list > details:not([hidden])")].map(placeKey),
       open: [...document.querySelectorAll(".next-list > details[open]")].map((d) => d.dataset.key || d.dataset.place) };
     showDetails(+mon.dataset.id);
     nextCard().scrollTop = 0;

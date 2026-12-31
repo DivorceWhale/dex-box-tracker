@@ -129,7 +129,7 @@ h2 { margin: 0; font-size: 1.25rem; }
 .next-mon { height: 112px; overflow: hidden; }
 .next-mon img { flex: none; }
 .next-mon > span:not(.next-ver) { flex: 1 1 auto; min-height: 0; width: 100%; overflow-y: auto; justify-content: flex-start;
-  overscroll-behavior: contain; scrollbar-width: none; }
+  scrollbar-width: none; }   /* no overscroll-behavior here: a swipe on the text must still scroll the list */
 .next-mon > span:not(.next-ver)::-webkit-scrollbar { display: none; }
 .loc-when { font-size: .72rem; color: var(--muted); white-space: normal; min-width: 0; overflow-wrap: anywhere; }
 .next-mons { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
@@ -584,3 +584,6 @@ body.compact.missing-only .slot.done.peek:not(.keep) { display: flex; visibility
 .shop-head { margin-top: 18px; }
 .shop-sub { margin-top: 10px; }
 .left-mon small { color: var(--muted); }
+/* Jumped to from search or Stats while a filter hides it (box view) */
+body:not(.compact) .slot.peek { visibility: visible !important; }
+body:not(.compact) .box:has(.slot.peek) { display: block !important; }
