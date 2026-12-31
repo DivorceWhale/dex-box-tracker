@@ -1109,7 +1109,7 @@ function loadLocations() {
   return (locationsLoading ||= new Promise((ok, fail) => {
     const s = document.createElement("script");
     // "?v=": bump when locations.js changes format (browsers cache it).
-    s.src = "locations.js?v=13"; s.onload = ok; s.onerror = () => { locationsLoading = null; fail(); };
+    s.src = "locations.js?v=14"; s.onload = ok; s.onerror = () => { locationsLoading = null; fail(); };
     document.head.appendChild(s);
   }));
 }
@@ -1141,10 +1141,10 @@ $("details").addEventListener("change", (e) => {
   const id = +e.target.dataset.id, wrap = $("detLocsWrap");
   if (wrap) wrap.innerHTML = locationsHtml(id);
 });
-const NO_LOC_DATA = { megadim: "Mega Dimension" };
+const NO_LOC_DATA = {};   // game tabs without catch data, id -> name (none right now)
 // Which location-data games each game tab uses: Sword/Shield's and Scarlet/Violet's tabs cover their DLC areas too.
 const locGameMatch = (tabGame, dataGame) => dataGame === tabGame || (tabGame === "swsh" && (dataGame === "ioa" || dataGame === "ct"))
-  || (tabGame === "sv" && (dataGame === "kitakami" || dataGame === "blueberry"));
+  || (tabGame === "sv" && (dataGame === "kitakami" || dataGame === "blueberry")) || (tabGame === "za" && dataGame === "megadim");
 // National side: only the games of the tab you're on (Gen 1 tab → Red/Blue/Yellow; a game tab → that game).
 // Living Dex side: every game.
 // Baby Pokémon: what to breed to hatch one, and the Incense a parent must hold for the babies added
@@ -1529,6 +1529,13 @@ let leftTab = null;   // the tab picked in the Stats dropdown (defaults to the o
 const LEFT_KINDS = [
   ["catch", "🌿 Catch", "Found in the wild or as a gift in these games"],
   // Catchable, but only by a special method (split out of Catch; needs locations.js), easiest first:
+  ["gift", "🎁 Gifts", "Given to you: starters, Eggs, prizes and other gifts"],
+  ["water", "🎣 Fishing or surfing only", "Only on the water, by fishing or surfing"],
+  ["day", "☀ Daytime only", "Only in the morning or day"],
+  ["night", "🌙 Night only", "Only at night"],
+  ["weekday", "📅 Certain days only", "Only on certain days of the week"],
+  ["season", "🍂 Certain seasons only", "Only in some seasons"],
+  ["once", "📍 One-time encounters", "Legendaries and others you battle at a set spot, usually just once"],
   ["headbutt", "🌳 Headbutt only", "Only by using Headbutt on trees"],
   ["phenom", "🍃 Shaking grass / dust clouds only", "Only in rustling grass, dust clouds, rippling water or flying shadows on bridges"],
   ["horde", "👥 Horde only", "Only in Horde Encounters"],
@@ -1547,6 +1554,7 @@ const LEFT_KINDS = [
   ["feebas", "🎣 Special fishing tiles only", "Only on a few random water tiles"],
   ["soar", "🦅 Soaring only", "Only while soaring in the sky (Omega Ruby/Alpha Sapphire)"],
   ["mirage", "🏝 Mirage spot only", "Only at Mirage spots, which change daily (Omega Ruby/Alpha Sapphire)"],
+  ...[1, 2, 3, 4, 5].map((n) => [`hyper${n}`, `🔷 ${n}★ Hyperspace only`, `Only in hyperspace wild zones, starting at ${n}★${n === 5 ? " (special scan)" : ""} (Mega Dimension)`]),
   ["dexnav", "📱 DexNav only", "Only as a hidden DexNav Pokémon in Omega Ruby/Alpha Sapphire"],
   ["safari", "🤝 Friend Safari only", "Only in the Friend Safari"],
   ["grotto", "🕳 Hidden Grotto only", "Only in Hidden Grottoes"],
@@ -1572,7 +1580,8 @@ const LEFT_KINDS = [
   ["evolve", "⤴ Evolve", "Not caught here: evolve an earlier stage (level, stone, friendship…)"],
   ["trade", "⇄ Trade evolution", "Evolves only by trading"],
   ["breed", "🥚 Breed", "Hatch it from an Egg (its parent can be a later form, like Caterpie from Metapod)"],
-  ["other", "✦ Trade in / event", "Can't be caught, evolved or bred here: legendaries, mythicals, or games without breeding"],
+  ["myth", "✨ Mythical / event", "Mythical Pokémon you can't get in these games: only from events, or brought in from another game"],
+  ["other", "✦ Bring in from another game", "Can't be caught, evolved or bred here: trade or transfer it in (or an in-game trade, where noted)"],
 ];
 const KIND_SHORT = Object.fromEntries(LEFT_KINDS.map(([k, name]) => [k, name.replace(/^\S+ /, "").replace(/ only$/, "")]));
 const FOSSIL_MONS = new Set([138, 140, 142, 345, 347, 408, 410, 564, 566, 696, 698, 880, 881, 882, 883]);
@@ -1620,13 +1629,21 @@ function specialOf(gameLabel, place, how, when = "", sp = 0, lv = 0) {
     || (/^Southern Island/.test(place) && !/^Omega/.test(gameLabel)) || (/^Hall of Origin/.test(place) && !/^Brilliant/.test(gameLabel))) return "event";
   if (how === "Rock Smash") return "rocksmash";   // after the places: Safari Zone and Mirage spots have rocks too
   if (how === "Seaweed") return "dive";
+  if (/^Hyperspace \d★/.test(how)) return `hyper${how[11]}`;
+  if (/^(Gift|Gift Egg|QR code gift)$/.test(how)) return "gift";
+  if (/^(Static|One-time encounter|Legendary, once|Poké Flute|Squirt Bottle|Wailmer Pail|Devon Scope)$/.test(how)) return "once";
+  if (/ Rod$|^Fishing|^Surfing$|water/i.test(how) || (how === "Bubbling spots" && !/^(Ultra )?Sun/.test(gameLabel))) return "water";
+  if (/[a-z]day\b/.test(when)) return "weekday";
+  if (/Spring|Summer|Autumn|Winter/.test(when)) return "season";
+  if (when === "Night") return "night";
+  if (/^(Morning|Day|Morning\/Day)$/.test(when)) return "day";
   return "";
 }
 // ["catch"], or the special methods its catch spots in these games need (SOS, Hidden Grotto...), easiest first.
 function catchKind(id, key, sp, regional, fits) {
   if (typeof LOCATIONS === "undefined") return ["catch"];
   const entries = LOCATIONS.at[key] || (!regional && LOCATIONS.at[sp]) || [];
-  const kinds = new Set();
+  const kinds = new Set(), seasons = new Set();
   for (const [g, lines] of entries) {
     if (!fits(g)) continue;
     for (const l of lines) for (const [how, , lv, , when] of l[1]) {
@@ -1634,12 +1651,14 @@ function catchKind(id, key, sp, regional, fits) {
       const k = specialOf(LOCATIONS.games[g][1], l[0], how, when || "", sp, lv);
       if (!k) return ["catch"];   // somewhere ordinary
       kinds.add(k);
+      if (k === "season") for (const x of when.match(/Spring|Summer|Autumn|Winter/g)) seasons.add(x);
     }
   }
-  if (!kinds.size) return ["catch"];
-  const seen = new Set();   // only the lowest star rank of each kind of raid
+  // Day in one spot and night in another (or every season between them) is any time at all.
+  if (!kinds.size || (kinds.has("day") && kinds.has("night")) || seasons.size === 4) return ["catch"];
+  const seen = new Set();   // only the lowest star rank of each kind of raid / hyperspace zone
   return LEFT_KINDS.map(([k]) => k).filter((k) => {
-    const raid = /^(raid|tera)/.exec(k);
+    const raid = /^(raid|tera|hyper)/.exec(k);
     if (!kinds.has(k) || (raid && seen.has(raid[0]))) return false;
     if (raid) seen.add(raid[0]);
     return true;
@@ -1655,14 +1674,20 @@ function howToGet(id, t, fits) {
     const [kind, ...also] = catchKind(id, key, sp, regional, fits);
     return [kind, "", also];
   }
+  // Can't be had here at all: mythicals apart from the rest, noting who an in-game trade gives you.
+  const cantGet = () => {
+    if (MYTHICAL.has(sp)) return ["myth"];
+    const npc = typeof LOCATIONS !== "undefined" && (LOCATIONS.at[key] || (!regional && LOCATIONS.at[sp]) || []).some(([g, lines]) => fits(g) && lines.some((l) => l[1].some(([how]) => /^Trade/.test(how))));
+    return ["other", "", npc ? ["npc"] : []];
+  };
   const info = DETAILS.sp[sp];
   // Only if the earlier stage exists in this generation (Mr. Mime and Jynx had no baby form in Gen 1).
   if (info && info.f && info.f <= GENS[t.g.gen - 1].end) return [tradeOnly(id) ? "trade" : "evolve"];
   // The first stage (or a baby): bred, if this game has breeding and it can hatch from an Egg.
   const game = t.game && ({ ioa: "swsh", ct: "swsh", kitakami: "sv", blueberry: "sv" }[t.game.id] || t.game.id);
-  if (!BR(sp) || (t.g.gen < 2 && !regionOf(id)) || (!t.living && NO_BREEDING.has(game))) return ["other"];
+  if (!BR(sp) || (t.g.gen < 2 && !regionOf(id)) || (!t.living && NO_BREEDING.has(game))) return cantGet();
   // Phione is the one mythical that hatches from an Egg (breed Manaphy with Ditto).
-  if (sp !== 489 && (MYTHICAL.has(sp) || (BR(sp)[0].includes(UNDISCOVERED) && !BABIES[sp]))) return ["other"];
+  if (sp !== 489 && (MYTHICAL.has(sp) || (BR(sp)[0].includes(UNDISCOVERED) && !BABIES[sp]))) return cantGet();
   // Is a parent catchable here (breed from it), or does one have to be traded in first?
   return ["breed", breedParents(id, t).some((s) => caughtIn(String(s))) ? "from" : "tradein"];
 }
@@ -1699,10 +1724,10 @@ function leftStatsHtml(t) {
     const from = list.filter((x) => x[1] === "from").length, tradein = list.filter((x) => x[1] === "tradein").length;
     const extra = k === "breed" ? `<small class="left-sub">${from ? `${from} from a later form you can catch` : ""}${from && tradein ? " · " : ""}${
       tradein ? `${tradein} need one traded in first` : ""}</small>` : "";
-    const special = !["catch", "evolve", "trade", "breed", "other"].includes(k);
+    const special = !["catch", "evolve", "trade", "breed", "myth", "other"].includes(k);
     html += `<details class="left-kind${special ? " special" : ""}"><summary><span>${name}</span><b>${list.length}</b></summary><small class="left-desc">${desc}</small>${extra}
       <div class="left-mons">${list.map(([id, sub, also]) => `<button class="left-mon${sub === "tradein" ? " tradein" : ""}" data-id="${id}" data-t="${esc(t.key)}"${
-        sub === "tradein" ? ` title="Trade one in first, then breed it"` : ""}>${esc(nameOf(id))}${also && also.length ? ` <small>or ${also.map((k) => esc(KIND_SHORT[k])).join(" / ")}</small>` : ""}</button>`).join("")}</div></details>`;
+        sub === "tradein" ? ` title="Trade one in first, then breed it"` : ""}>${esc(nameOf(id))}${also && also.length ? ` <small>${also[0] === "npc" ? "in-game trade" : `or ${also.map((x) => esc(KIND_SHORT[x])).join(" / ")}`}</small>` : ""}</button>`).join("")}</div></details>`;
   }
   return html + `</div>` + shoppingHtml([...groups.evolve, ...groups.trade].map(([id]) => id), t) + breedingHtml(groups.breed.map(([id]) => id), t, fits);
 }
