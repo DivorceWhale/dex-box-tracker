@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#d63c3c">
   <title>Dex Box Tracker</title>
-  <link rel="stylesheet" href="style.css?v=30">
+  <link rel="stylesheet" href="style.css?v=31">
 </head>
 <body>
   <header class="top">
@@ -40,46 +40,53 @@
         <h2 id="genTitle"></h2>
         <p id="genSub"></p>
       </div>
-      <div class="gen-toggles">
-      <label class="toggle">
-        <input type="checkbox" id="missingOnly">
-        <span>Missing only</span>
-      </label>
-      <label class="toggle" id="catchOnlyWrap" title="Only Pokémon you can catch or get in this tab's games (not by trading, breeding or evolving)">
-        <input type="checkbox" id="catchOnly">
-        <span>Catchable only</span>
-      </label>
-      <label class="toggle" id="genOnlyWrap" title="Only Pokémon that first appeared in this generation (and this generation's regional forms)">
-        <input type="checkbox" id="genOnly">
-        <span id="genOnlyLabel">This gen's Pokémon only</span>
-      </label>
-      <label class="toggle" id="evoOnlyWrap" title="Only missing Pokémon whose earlier stage you've already caught here">
-        <input type="checkbox" id="evoOnly">
-        <span>⤴ Can evolve now</span>
-      </label>
-      <label class="toggle" id="compactWrap" title="While a filter is on, close up the empty spots into one list">
-        <input type="checkbox" id="compactOn">
-        <span>Hide empty gaps</span>
-      </label>
-      </div>
     </section>
     <nav id="gameTabs" class="game-tabs" aria-label="Game" hidden></nav>
-    <div class="sprite-row">
-      <label for="spriteSel">Sprites</label>
-      <select id="spriteSel"></select>
-      <button id="offlineBadge" class="offline-badge" title="Offline sprites"></button>
-    </div>
-    <div id="exclRow" class="excl-row" hidden>
-      <span>Exclusives</span>
-      <details id="exclMenu" class="excl-menu">
-        <summary title="Only show Pokémon you can't get in every version"><span id="exclText"></span></summary>
-        <div id="exclList" class="excl-list"></div>
-      </details>
-    </div>
-    <label class="toggle game-only" id="gameOnlyRow" hidden>
-      <input type="checkbox" id="gameOnly">
-      <span id="gameOnlyText">Only show Pokémon in this game</span>
-    </label>
+    <details id="dispMenu" class="disp-menu">
+      <summary title="Choose which Pokémon to show, and their sprites"><b>👁 Display</b><span id="dispText"></span></summary>
+      <div class="disp-panel">
+        <div class="disp-head"><h4>Show only</h4><button id="dispClear" type="button">Show everything</button></div>
+        <div class="gen-toggles">
+          <label class="toggle">
+            <input type="checkbox" id="missingOnly">
+            <span>Missing only</span>
+          </label>
+          <label class="toggle" id="catchOnlyWrap" title="Only Pokémon you can catch or get in this tab's games (not by trading, breeding or evolving)">
+            <input type="checkbox" id="catchOnly">
+            <span>Catchable only</span>
+          </label>
+          <label class="toggle" id="genOnlyWrap" title="Only Pokémon that first appeared in this generation (and this generation's regional forms)">
+            <input type="checkbox" id="genOnly">
+            <span id="genOnlyLabel">This gen's Pokémon only</span>
+          </label>
+          <label class="toggle" id="evoOnlyWrap" title="Only missing Pokémon whose earlier stage you've already caught here">
+            <input type="checkbox" id="evoOnly">
+            <span>⤴ Can evolve now</span>
+          </label>
+          <label class="toggle" id="breedOnlyWrap" title="Only missing Pokémon that hatch from the Eggs of a later stage you've already caught here">
+            <input type="checkbox" id="breedOnly">
+            <span>🥚 Can breed now</span>
+          </label>
+          <label class="toggle" id="compactWrap" title="While a filter is on, close up the empty spots into one list">
+            <input type="checkbox" id="compactOn">
+            <span>Hide empty gaps</span>
+          </label>
+        </div>
+        <div id="exclRow" class="excl-row" hidden>
+          <h4 title="Only show Pokémon you can't get in every version">Version exclusives</h4>
+          <div id="exclList" class="excl-list"></div>
+        </div>
+        <h4>Sprites</h4>
+        <div class="sprite-row">
+          <select id="spriteSel" aria-label="Sprites"></select>
+          <button id="offlineBadge" class="offline-badge" title="Offline sprites"></button>
+        </div>
+        <label class="toggle game-only" id="gameOnlyRow" hidden>
+          <input type="checkbox" id="gameOnly">
+          <span id="gameOnlyText">Only show Pokémon in this game</span>
+        </label>
+      </div>
+    </details>
     <div class="gen-bar-row">
       <div class="bar gen-bar"><span id="genFill"></span></div>
       <button id="genPct" class="gen-pct" title="Tap to switch between done and left"></button>
@@ -205,15 +212,15 @@
     </div>
   </div>
 
-  <script src="capacitor.js?v=20261231004154"></script>
-  <script src="pokemon.js?v=20261231004154"></script>
-  <script src="sprite-availability.js?v=20261231004154"></script>
-  <script src="forms.js?v=20261231004154"></script>
-  <script src="living.js?v=20261231004154"></script>
-  <script src="offline.js?v=20261231004154"></script>
-  <script src="details.js?v=20261231004154"></script>
-  <script src="catchable.js?v=7"></script>
-  <script src="breeding.js?v=20261231004154"></script>
-  <script src="app.js?v=38"></script>
+  <script src="capacitor.js?v=20270101121935"></script>
+  <script src="pokemon.js?v=20270101121935"></script>
+  <script src="sprite-availability.js?v=20270101121935"></script>
+  <script src="forms.js?v=20270101121935"></script>
+  <script src="living.js?v=20270101121935"></script>
+  <script src="offline.js?v=20270101121935"></script>
+  <script src="details.js?v=20270101121935"></script>
+  <script src="catchable.js?v=8"></script>
+  <script src="breeding.js?v=20270101121935"></script>
+  <script src="app.js?v=39"></script>
 </body>
 </html>

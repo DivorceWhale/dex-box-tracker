@@ -488,12 +488,6 @@ dialog .link-btn { background: none !important; border: 0 !important; color: var
 /* Catchable only (National side): hide Pokémon that can't be caught in this tab's games. */
 .catch-only .slot.uncatch { visibility: hidden; }
 .catch-only .box.nocatch { display: none; }
-.gen-toggles { display: flex; flex-direction: column; align-items: stretch; gap: 2px; flex-shrink: 0;
-  background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 4px 10px; align-self: center; }
-.gen-toggles .toggle { padding: 4px 0; gap: 8px; }
-.gen-toggles .toggle input { margin: 0; flex-shrink: 0; }
-#catchOnlyWrap[hidden] { display: none; }
-#genOnlyWrap[hidden] { display: none; }
 .gen-only .slot.offgen { visibility: hidden; }
 .gen-only .box.nogen { display: none; }
 .det-best { margin: -2px 0 8px; display: flex; flex-wrap: wrap; gap: 4px 16px; }
@@ -533,27 +527,37 @@ dialog .link-btn { background: none !important; border: 0 !important; color: var
 .det-best .toggle { white-space: normal; min-width: 0; }
 .det-best .toggle span { min-width: 0; }
 
-/* "Exclusives" dropdown: only show version exclusives of the ticked games */
-.excl-row[hidden] { display: none; }
+/* Display menu: every filter, the version exclusives and the sprites behind one button */
+.disp-menu { position: relative; margin-top: 10px; }
+.disp-menu summary { display: flex; align-items: center; gap: 10px; list-style: none; cursor: pointer; font-size: .9rem; color: var(--text);
+  background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.disp-menu summary::-webkit-details-marker { display: none; }
+.disp-menu summary::after { content: "▾"; color: var(--muted); }
+.disp-menu[open] summary::after { content: "▴"; }
+.disp-menu summary b { flex: none; }
+.disp-menu summary span { flex: 1; min-width: 0; text-align: right; color: var(--muted); font-size: .82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.disp-menu.on summary { border-color: var(--text); }
+.disp-menu.on summary span { color: var(--text); font-weight: 600; }
+.disp-panel { position: absolute; z-index: 5; top: calc(100% + 4px); left: 0; right: 0; max-height: 62vh; overflow-y: auto; overscroll-behavior: contain;
+  background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, .35); }
+.disp-panel h4 { margin: 0 0 4px; font-size: .74rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.disp-head { display: flex; justify-content: space-between; align-items: center; min-height: 28px; }
+.disp-head button { font: inherit; font-size: .78rem; font-weight: 600; color: var(--text); background: none; border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+.disp-panel [hidden] { display: none !important; }
+.disp-panel .toggle { padding: 9px 0; gap: 12px; font-size: .9rem; color: var(--text); white-space: normal; }
+.disp-panel .toggle input { margin: 0; flex-shrink: 0; }
+.disp-panel .sprite-row, .disp-panel .game-only { margin-top: 4px; }
 .excl-only .slot.offver { visibility: hidden; }
-.excl-row { display: flex; align-items: center; gap: 8px; margin: 8px 0; font-size: .82rem; color: var(--muted); }
-.excl-menu { position: relative; flex: 1; min-width: 0; max-width: 320px; }
-.excl-menu summary { display: flex; justify-content: space-between; align-items: center; gap: 8px; list-style: none; cursor: pointer; font-size: .9rem;
-  color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
-.excl-menu summary::-webkit-details-marker { display: none; }
-.excl-menu summary::after { content: "▾"; color: var(--muted); }
-.excl-menu summary span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.excl-only .excl-menu summary { border-color: var(--text); font-weight: 600; }
-.excl-list { position: absolute; z-index: 5; top: calc(100% + 4px); left: 0; right: 0; max-height: 50vh; overflow-y: auto;
-  background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 4px 0; box-shadow: 0 8px 24px rgba(0, 0, 0, .35); }
-.excl-list label { display: flex; align-items: center; gap: 10px; padding: 9px 12px; font-size: .9rem; color: var(--text); cursor: pointer; }
-.excl-list label span { flex: 1; }
-.excl-list input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
-.excl-list .ver-tag { font-size: .65rem; padding: 2px 5px; }
+.excl-row { margin: 8px 0 12px; }
+.excl-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.excl-list label { display: flex; align-items: center; gap: 7px; padding: 7px 10px; font-size: .82rem; color: var(--text); border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.excl-list label:has(:checked) { border-color: var(--text); font-weight: 600; }
+.excl-list input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+.excl-list .ver-tag { display: none; }
 
 /* Hide empty gaps: with a filter on, the boxes dissolve and what's left closes up into one list */
-body:not(.missing-only, .catch-only, .gen-only, .excl-only, .evo-only) #compactWrap { display: none; }
-body.compact:is(.missing-only, .catch-only, .gen-only, .excl-only, .evo-only) {
+body:not(.missing-only, .catch-only, .gen-only, .excl-only, .evo-only, .breed-only) #compactWrap { display: none; }
+body.compact:is(.missing-only, .catch-only, .gen-only, .excl-only, .evo-only, .breed-only) {
   & main #boxes { display: grid; grid-template-columns: repeat(var(--cols, 6), minmax(0, 1fr)); gap: 5px; align-items: start;
     background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px; }
   & main #boxes::after { grid-column: 1 / -1; }
@@ -564,10 +568,10 @@ body.compact:is(.missing-only, .catch-only, .gen-only, .excl-only, .evo-only) {
   & .slot.gen-start { border-left: 2px solid transparent; }
 }
 body.compact.missing-only .slot.done:not(.keep) { display: none; }
-body.compact:is(.missing-only, .catch-only, .gen-only, .excl-only, .evo-only) .slot.peek { display: flex; visibility: visible; }
+body.compact:is(.missing-only, .catch-only, .gen-only, .excl-only, .evo-only, .breed-only) .slot.peek { display: flex; visibility: visible; }
 body.compact.missing-only .slot.done.peek:not(.keep) { display: flex; visibility: visible; }
 @media (min-width: 700px) {
-  body.compact:is(.missing-only, .catch-only, .gen-only, .excl-only, .evo-only) main #boxes { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
+  body.compact:is(.missing-only, .catch-only, .gen-only, .excl-only, .evo-only, .breed-only) main #boxes { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
 }
 /* Evolution shopping list */
 .shop-head { margin-top: 18px; }
@@ -584,7 +588,16 @@ body:not(.compact) .box:has(.slot.peek) { display: block !important; }
 .slot.done .slot-evo { display: none; }
 .evo-tag { color: #2f6fd6; }
 @media (prefers-color-scheme: dark) { .evo-tag { color: #8fbaff; } }
-.evo-only .slot.noevo { visibility: hidden; }
+.evo-only .slot.noevo, .breed-only .slot.noevo { visibility: hidden; }
+/* Can breed now: 🥚 next to those */
+.slot .slot-egg { position: absolute; top: 2px; left: 2px; font-size: .58rem; line-height: 1; padding: 2px; border-radius: 3px;
+  background: #ffe08a; box-shadow: 0 0 0 1px rgba(0,0,0,.3); pointer-events: none; z-index: 1; }
+.slot.under .slot-egg, .slot:has(.slot-evo) .slot-egg { left: 17px; }
+.slot.under:has(.slot-evo) .slot-egg { left: 32px; }
+.slot.gen-start .slot-egg { top: 16px; }
+.slot.done .slot-egg { display: none; }
+.egg-tag { color: #8a6100; }
+@media (prefers-color-scheme: dark) { .egg-tag { color: #ffd76a; } }
 /* Where to go: "How" filter and the clock */
 .next-how { display: flex; align-items: center; gap: 8px; margin: 8px 0; font-size: .82rem; color: var(--muted); }
 .next-how select { flex: 1; min-width: 0; font-size: .9rem; padding: 8px 10px; }

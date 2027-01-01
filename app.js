@@ -112,7 +112,7 @@ function writeStore(key, value) {
 }
 // Settings that follow you between the phone app and the website (saved through the sheet script).
 const BASE_SYNCED_SETTINGS = ["dexBoxTracker.sprites", "dexBoxTracker.gameOnly", "dexBoxTracker.game",
-  "dexBoxTracker.forms", "dexBoxTracker.colors", "dexBoxTracker.missingOnly", "dexBoxTracker.catchOnly", "dexBoxTracker.genOnly", "dexBoxTracker.exclOnly", "dexBoxTracker.evoOnly", "dexBoxTracker.compact", "dexBoxTracker.bestOdds", "dexBoxTracker.underLevel", "dexBoxTracker.pctMode", "dexBoxTracker.nextBest"];
+  "dexBoxTracker.forms", "dexBoxTracker.colors", "dexBoxTracker.missingOnly", "dexBoxTracker.catchOnly", "dexBoxTracker.genOnly", "dexBoxTracker.exclOnly", "dexBoxTracker.evoOnly", "dexBoxTracker.breedOnly", "dexBoxTracker.compact", "dexBoxTracker.bestOdds", "dexBoxTracker.underLevel", "dexBoxTracker.pctMode", "dexBoxTracker.nextBest"];
 // Box layout (4 side by side) only syncs if you turn that on (on each device that should follow it).
 const LAYOUT_KEY = "dexBoxTracker.layout", LAYOUT_SYNC_KEY = "dexBoxTracker.layoutSync";
 const syncedSettings = () => {
@@ -640,19 +640,18 @@ function renderCounts() {
   $("overallFill").style.width = `${(finished / shown.length) * 100}%`;
 }
 
-// Hidden by Catchable only, this gen's Pokémon only, Exclusives or Can evolve now.
+// Hidden by Catchable only, this gen's Pokémon only, Exclusives or Can evolve / breed now.
 const filteredOut = (s) => s.classList.contains("noevo") || s.classList.contains("uncatch") || s.classList.contains("offgen") || s.classList.contains("offver");
 // Nothing on screen with these filters: say so instead of leaving it blank. Worked out once after a batch of changes.
 function markEmpty() {
   clearTimeout(markEmpty.timer);
   markEmpty.timer = setTimeout(() => {
-    const has = (c) => document.body.classList.contains(c), on = ["missing-only", "catch-only", "gen-only", "excl-only", "evo-only"].filter(has);
+    const has = (c) => document.body.classList.contains(c), on = ["missing-only", "catch-only", "gen-only", "excl-only", "evo-only", "breed-only"].filter(has);
     const seen = (s) => s.classList.contains("peek") || (!filteredOut(s) && !(has("missing-only") && s.classList.contains("done") && !s.classList.contains("keep")));
-    const none = on.length > 0 && ![...boxesEl.querySelectorAll(".slot[data-id]")].some(seen)
-      && (has("compact") || !boxesEl.querySelector(".box.keep:not(.all-off)"));
+    const none = on.length > 0 && ![...boxesEl.querySelectorAll(".slot[data-id]")].some(seen);
     boxesEl.classList.toggle("nothing", none);
     if (none) boxesEl.dataset.empty = on.length > 1 ? "Nothing matches these filters" : { "missing-only": "Nothing missing here 🎉", "catch-only": "Nothing catchable here",
-      "gen-only": "Nothing from this generation here", "excl-only": "No version exclusives here", "evo-only": "Nothing can evolve right now" }[on[0]];
+      "gen-only": "Nothing from this generation here", "excl-only": "No version exclusives here", "evo-only": "Nothing can evolve right now", "breed-only": "Nothing can be bred right now" }[on[0]];
   }, 0);
 }
 function updateBox(boxEl) {
@@ -1189,7 +1188,7 @@ function loadLocations() {
   return (locationsLoading ||= new Promise((ok, fail) => {
     const s = document.createElement("script");
     // "?v=": bump when locations.js changes format (browsers cache it).
-    s.src = "locations.js?v=14"; s.onload = ok; s.onerror = () => { locationsLoading = null; fail(); };
+    s.src = "locations.js?v=15"; s.onload = ok; s.onerror = () => { locationsLoading = null; fail(); };
     document.head.appendChild(s);
   }));
 }
@@ -1230,7 +1229,7 @@ const locGameMatch = (tabGame, dataGame) => dataGame === tabGame || (tabGame ===
 // Baby Pokémon: what to breed to hatch one, and the Incense a parent must hold for the babies added
 // in Gen 3+ (Gen 3 through Sword/Shield and BDSP; Scarlet/Violet has no Incense, they hatch by default).
 const BABIES = {
-  172: [[25, 26]], 173: [[35, 36]], 174: [[39, 40]], 236: [[106, 107, 237]], 238: [[124]], 239: [[125, 466]], 240: [[126, 467]],
+  172: [[25, 26]], 173: [[35, 36]], 174: [[39, 40]], 175: [[176, 468]], 236: [[106, 107, 237]], 238: [[124]], 239: [[125, 466]], 240: [[126, 467]],
   298: [[183, 184], "Sea Incense"], 360: [[202], "Lax Incense"], 406: [[315, 407], "Rose Incense"], 433: [[358], "Pure Incense"],
   438: [[185], "Rock Incense"], 439: [[122, 866], "Odd Incense"], 440: [[113, 242], "Luck Incense"], 446: [[143], "Full Incense"],
   447: [[448]], 458: [[226], "Wave Incense"], 848: [[849]],
@@ -2331,14 +2330,15 @@ const badgeGamesOf = (t) => t.living ? (g) => CATCHABLE.games[g][0] === t.g.gen 
 // Version indexes a Pokémon is limited to in this tab's games ("Red only"), or null.
 function exclusiveOf(id, t = cur) {
   if (t.composite) t = trackerByKey(SECTION_KEYS[secOf(id)]);
-  const fits = t && badgeGamesOf(t);
+  const fits = t && (t.living ? (g) => CATCHABLE.games[g][0] === t.g.gen : badgeGamesOf(t));   // Living tabs: all of that generation's games
   if (!fits) return null;
-  const key = catchKey(id), regional = REGIONAL_FORM.test(nameOf(id));
-  const at = CATCHABLE.at[key] ? key : !regional && CATCHABLE.at[speciesOf(id)] ? String(speciesOf(id)) : null;
-  if (!at) return null;
-  const games = CATCHABLE.at[at].filter(fits), ex = (CATCHABLE.excl || {})[at] || {};
-  if (!games.length || games.some((g) => !ex[g])) return null;   // somewhere it's in every version
-  return [...new Set(games.flatMap((g) => ex[g]))];
+  // excl: which versions can get it for themselves (caught, evolved or bred), per group of games; 0 = all of them.
+  const key = catchKey(id), all = CATCHABLE.excl, own = all[fileOf(id)] || all[key];
+  const ex = own || (!REGIONAL_FORM.test(nameOf(id)) && !CATCHABLE.at[key] ? all[speciesOf(id)] : null);
+  if (!ex) return null;
+  const groups = new Set(Object.keys(CATCHABLE.exclAs).filter((g) => fits(+g)).map((g) => CATCHABLE.exclAs[g]));
+  const in_ = [...groups].map((g) => ex[g]).filter((v) => v !== undefined);
+  return !in_.length || in_.includes(0) ? null : [...new Set(in_.flat())].sort((a, b) => a - b);   // 0: somewhere every version has it
 }
 // Evolves only by trading (Alakazam, Gengar...): every listed way is a trade (or Legends: Arceus' Linking Cord).
 function tradeOnly(id) {
@@ -2397,6 +2397,8 @@ window.tagsHtml = (id) => {
   if (ex) tags.push(`<span>${ex.map((v) => `<em class="ver-tag" style="--c:${CATCHABLE.versions[v][1]};--ink:${inkFor(CATCHABLE.versions[v][1])}">${esc(CATCHABLE.versions[v][0])}</em>`).join("")} only</span>`);
   const from = evoFrom(id);
   if (from) tags.push(`<span class="evo-tag">⤴ Can evolve now: you have ${esc(nameOf(from))}${evoNote(id, from)}</span>`);
+  const egg = breedFrom(id);
+  if (egg) tags.push(`<span class="egg-tag">🥚 Can breed now: you have ${esc(nameOf(egg))}${breedNote(id, egg)}</span>`);
   if (tradeOnly(id)) tags.push(`<span>⇄ Evolves by trade</span>`);
   if (MYTHICAL.has(+speciesOf(id))) tags.push(`<span>★ Mythical · usually event-only</span>`);
   return tags.length ? `<div class="det-tags">${tags.join("")}</div>` : "";
@@ -2449,16 +2451,60 @@ function evoNote(id, from) {
   const need = LATER_OF[+speciesOf(id)] || (/Dusk/.test(affixOf(id)) && "Own Tempo") || (/Masterpiece/.test(affixOf(id)) && "Artisan");
   return need && !nameOf(from).includes(need) ? ` (has to be the ${need} one)` : "";
 }
+// ---------- "Can breed now": missing Pokémon that hatch from the Eggs of a later stage you've caught ----------
+const HAS_REGIONAL = new Set([...FORM.values()].filter((f) => REGIONAL_FORM.test(f.name)).map((f) => `${f.species}`));
+const eggTab = (id) => cur.composite ? trackerByKey(SECTION_KEYS[secOf(id)]) : cur;
+const eggGame = (t) => t.game && ({ ioa: "swsh", ct: "swsh", kitakami: "sv", blueberry: "sv" }[t.game.id] || t.game.id);
+const canBreedIn = (t) => t.g.home || t.living || (t.g.gen > 1 && !NO_BREEDING.has(eggGame(t)));
+// The caught later stage whose Egg (bred with Ditto) hatches as this one, or 0.
+function breedFrom(id) {
+  if (!evoSlots || evoSlots.tab !== cur) buildEvoSlots();
+  if (!evoSlots.all.has(id) || done.has(id)) return 0;
+  const sp = +speciesOf(id), t = eggTab(id), name = nameOf(id);
+  if (!BR(sp) || !canBreedIn(t) || NO_EVOLVE.test(name) || /Antique|Artisan/.test(name)) return 0;
+  const gen = t.g.home || t.living ? 9 : t.g.gen, end = GENS[gen - 1].end, pre = BR(sp)[2];
+  // It has to hatch itself: the first stage in this generation, or the one without the Incense (Marill, Chansey...).
+  if (pre && pre <= end && !(BABIES[pre]?.[1] && eggGame(t) !== "sv")) return 0;
+  if (sp !== 489 && MYTHICAL.has(sp)) return 0;
+  const region = regionOf(id), regional = region || HAS_REGIONAL.has(`${sp}`);
+  const twin = { 29: [32, 33, 34], 32: [29], 313: [314], 314: [313] }[sp] || [];   // these hatch from each other's Eggs
+  const from = sp === 489 ? [490] : [...FAMILY.get(rootOf(sp)), ...(gen < 5 && (sp === 29 || sp === 314) ? [] : twin)]
+    .filter((s) => s !== sp && !BR(s)[0].includes(UNDISCOVERED));
+  const plain = (x) => affixOf(x).replace(/[♂♀]|\b(Fem|M)ale\b/g, "").trim();
+  // Several forms to hatch (Shellos, Flabébé, Pumpkaboo): the parent's form decides. Not for Burmy's cloaks or Deerling's seasons.
+  const forms = !regional && ![412, 585, 744].includes(sp) && new Set((evoSlots.by.get(`${secOf(id)}|${sp}`) || []).map(plain)).size > 1;
+  for (const s of from) for (const x of evoSlots.by.get(`${secOf(id)}|${s}`) || []) {
+    if (!hasEvo(x) || NO_EVOLVE.test(nameOf(x))) continue;
+    if (regional && (LATER_OF[s] || regionOf(x)) !== region) continue;
+    if (forms && plain(x) !== plain(id)) continue;
+    if (sp === 744 && /Own Tempo/.test(name) !== /Dusk/.test(nameOf(x))) continue;
+    return x;
+  }
+  return 0;
+}
+// What a parent has to hold: an Incense for the babies that need one, an Everstone for a form from another region.
+function breedNote(id, from) {
+  const sp = +speciesOf(id), t = eggTab(id), game = eggGame(t), inc = BABIES[sp]?.[1], region = regionOf(id);
+  if (inc && game !== "sv") return ` (holding ${/^[AEIOU]/.test(inc) ? "an" : "a"} ${inc}${t.living || t.g.home ? "; not needed in Scarlet/Violet" : ""})`;
+  if (region === "White-Striped") return "";
+  if (region) return t.game && EVO_HOME[region].includes(t.game.id) ? "" : ` (holding an Everstone${t.game || region === "Hisuian" ? "" : `, unless it's bred in ${{ Alolan: "Alola", Galarian: "Galar", Paldean: "Paldea" }[region]}`})`;
+  const native = { usum: "Alolan", swsh: "Galarian", sv: "Paldean" }[game];
+  return native && [...FORM.values()].some((f) => +f.species === sp && f.name.includes(native)) ? " (holding an Everstone)" : "";
+}
 window.markEvo = () => {
   buildEvoSlots();
-  const on = document.body.classList.contains("evo-only");
+  // With both filters on: everything you can evolve or breed.
+  const evoOn = document.body.classList.contains("evo-only"), breedOn = document.body.classList.contains("breed-only"), on = evoOn || breedOn;
   boxesEl.querySelectorAll(".box").forEach((box) => {
     let changed = false;
     for (const s of box.querySelectorAll(".slot[data-id]")) {
       const id = +s.dataset.id, from = evoFrom(id), mark = s.querySelector(".slot-evo");
       if (from && !mark) s.insertAdjacentHTML("beforeend", `<b class="slot-evo" title="Can evolve now: you have ${esc(nameOf(from))}">⤴</b>`);
       else if (!from && mark) mark.remove();
-      const hide = on && !from && !s.classList.contains("keep");   // "keep" = you just marked it: stays until the filter is switched again
+      const egg = breedFrom(id), eggMark = s.querySelector(".slot-egg");
+      if (egg && !eggMark) s.insertAdjacentHTML("beforeend", `<b class="slot-egg" title="Can breed now: you have ${esc(nameOf(egg))}">🥚</b>`);
+      else if (!egg && eggMark) eggMark.remove();
+      const hide = on && !(evoOn && from) && !(breedOn && egg) && !s.classList.contains("keep");   // "keep" = you just marked it: stays until the filter is switched again
       if (s.classList.contains("noevo") !== hide) { s.classList.toggle("noevo", hide); changed = true; }
     }
     if (changed) updateBox(box);
@@ -2466,12 +2512,20 @@ window.markEvo = () => {
 };
 const EVO_KEY = "dexBoxTracker.evoOnly";   // per tab, like Missing only
 const evoTabs = () => { const v = readStore(EVO_KEY, {}); return v && typeof v === "object" ? v : {}; };
-window.applyEvo = () => { $("evoOnly").checked = !!evoTabs()[cur.key]; document.body.classList.toggle("evo-only", $("evoOnly").checked); };
-$("evoOnly").addEventListener("change", (e) => {
-  const tabs = evoTabs();
+const BREED_KEY = "dexBoxTracker.breedOnly";
+const breedTabs = () => { const v = readStore(BREED_KEY, {}); return v && typeof v === "object" ? v : {}; };
+const tabBreeds = (t) => t.composite || canBreedIn(t);
+window.applyEvo = () => {
+  $("breedOnlyWrap").hidden = !tabBreeds(cur);
+  $("breedOnly").checked = tabBreeds(cur) && !!breedTabs()[cur.key];
+  document.body.classList.toggle("breed-only", $("breedOnly").checked);
+  $("evoOnly").checked = !!evoTabs()[cur.key]; document.body.classList.toggle("evo-only", $("evoOnly").checked);
+};
+for (const [el, key, read, cls] of [["evoOnly", EVO_KEY, evoTabs, "evo-only"], ["breedOnly", BREED_KEY, breedTabs, "breed-only"]]) $(el).addEventListener("change", (e) => {
+  const tabs = read();
   if (e.target.checked) tabs[cur.key] = true; else delete tabs[cur.key];
-  writeStore(EVO_KEY, tabs);
-  document.body.classList.toggle("evo-only", e.target.checked);
+  writeStore(key, tabs);
+  document.body.classList.toggle(cls, e.target.checked);
   boxesEl.querySelectorAll(".box.keep, .slot.keep").forEach((b) => b.classList.remove("keep"));
   markEvo();
 });
@@ -2494,13 +2548,34 @@ window.markExcl = () => {
     updateBox(box);
   });
 };
+// The Display menu: its button says what's on. Every filter switches a class on the page, so that's what it watches.
+const DISP_CLASS = { "missing-only": "missingOnly", "catch-only": "catchOnly", "gen-only": "genOnly", "evo-only": "evoOnly", "breed-only": "breedOnly" };
+function dispSummary() {
+  const on = Object.entries(DISP_CLASS).filter(([c]) => document.body.classList.contains(c)).map(([, el]) => $(el).nextElementSibling.textContent);
+  if (document.body.classList.contains("excl-only")) on.push(`${exclPicked.length ? exclPicked.map((v) => CATCHABLE.versions[v][0]).join(" + ") : "Version"} exclusives`);
+  $("dispText").textContent = on.join(", ") || "Showing everything";
+  $("dispMenu").classList.toggle("on", on.length > 0);
+  $("dispClear").hidden = !on.length;
+}
+new MutationObserver(dispSummary).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+$("dispClear").addEventListener("click", () => {
+  for (const [c, el] of Object.entries(DISP_CLASS)) if (document.body.classList.contains(c)) $(el).click();
+  const tabs = exclTabs();
+  if (tabs[cur.key]) { delete tabs[cur.key]; writeStore(EXCL_KEY, tabs); applyExcl(); markExcl(); }
+});
+// A tap outside only closes it: it doesn't also mark the Pokémon under your finger.
+document.addEventListener("click", (e) => {
+  if (!$("dispMenu").open || !e.target.isConnected || e.target.closest("#dispMenu")) return;
+  $("dispMenu").open = false;
+  if (e.target.closest("#boxes")) { e.stopPropagation(); e.preventDefault(); }
+}, true);
 window.applyExcl = () => {
   const vers = exclVersions(cur), saved = [].concat(exclTabs()[cur.key] || []), any = saved.includes("any");
   exclPicked = any ? [] : vers.filter((v) => saved.includes(CATCHABLE.versions[v][0]));
   const on = vers.length > 0 && (any || exclPicked.length > 0);
   document.body.classList.toggle("excl-only", on);
   $("exclRow").hidden = !vers.length;
-  $("exclText").textContent = !on ? "Off (show all)" : any ? "Any version" : exclPicked.map((v) => CATCHABLE.versions[v][0]).join(" + ");
+  dispSummary();
   const item = (name, checked, icon) => `<label><input type="checkbox" data-v="${esc(name)}"${checked ? " checked" : ""}><span>${name === "any" ? "Any version" : esc(name)}</span>${icon}</label>`;
   $("exclList").innerHTML = item("any", on && any, "") + vers.map((v) => item(CATCHABLE.versions[v][0], exclPicked.includes(v), versionIcon(v))).join("");
 };
@@ -2511,7 +2586,6 @@ $("exclList").addEventListener("change", (e) => {
   writeStore(EXCL_KEY, tabs);
   applyExcl(); markExcl();
 });
-document.addEventListener("click", (e) => { if (e.target.isConnected && !e.target.closest("#exclMenu")) $("exclMenu").open = false; });
 window.applyExcl(); window.markExcl();
 
 // ---------- "Where to go next": missing Pokémon grouped by catch spot ----------
@@ -2773,7 +2847,7 @@ window.appBack = () => {
   if ($("menu").open) { $("menu").close(); return true; }
   if (!$("details").hidden) { closeDetails(); return true; }
   if (!$("searchBar").hidden) { closeSearch(); return true; }
-  if ($("exclMenu").open) { $("exclMenu").open = false; return true; }
+  if ($("dispMenu").open) { $("dispMenu").open = false; return true; }
   if (Date.now() - backAt < 2000) { backAt = 0; return false; }
   backAt = Date.now();
   toast("Press back again to leave the app");
