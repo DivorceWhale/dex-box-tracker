@@ -596,6 +596,7 @@ body:not(.compact) .box:has(.slot.peek) { display: block !important; }
 .slot.under:has(.slot-evo) .slot-egg { left: 32px; }
 .slot.gen-start .slot-egg { top: 16px; }
 .slot.done .slot-egg { display: none; }
+.slot:has(.slot-ver em + em) :is(.slot-egg, .slot-evo) { top: 19px; }   /* two version tags fill the top row */
 .egg-tag { color: #8a6100; }
 @media (prefers-color-scheme: dark) { .egg-tag { color: #ffd76a; } }
 /* Where to go: "How" filter and the clock */
